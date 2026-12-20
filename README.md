@@ -2,6 +2,8 @@
 
 *An unofficial telemetry dashboard for Star Citizen.*
 
+**New here? Follow the [install guide](INSTALL.md).** It walks you from download to live data in about ten minutes.
+
 Starboard shows your ship, your body and your surroundings on a second screen beside your cockpit: speed, shields, power, fuel, quantum, vitals, the tracked contract and the game's warning lamps. A tablet or phone on your Wi-Fi can be a touch panel too, where you tap a gauge to act. It runs as a Windows app, as a Linux build for Wine and Proton players, or as a plain web page.
 
 > **Live data is built in.** The Windows app reads Star Citizen's own Game Telemetry service (5.0 and later) directly. No Stream Deck or extra program is needed. There's also a demo feed so you can try everything with the game shut.
