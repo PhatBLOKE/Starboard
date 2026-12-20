@@ -10,7 +10,7 @@
     <AssemblyName>SC Voice Copilot</AssemblyName>
     <RootNamespace>SpaceSimPit</RootNamespace>
     <ApplicationIcon>copilot.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Product>SC Voice Copilot</Product>
     <Description>Unofficial, free voice copilot for Star Citizen (fan-made)</Description>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

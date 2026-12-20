@@ -7,8 +7,8 @@ namespace SpaceSimPit;
 
 static class Program
 {
-    public const string KofiUrl = "https://ko-fi.com/";   // set to the author's Ko-fi page before release
-    public const string SupportUrl = "https://ko-fi.com/"; // support and privacy contact (CIG's developer terms ask for one)
+    public const string KofiUrl = "https://ko-fi.com/phatbloke";   // set to the author's Ko-fi page before release
+    public const string SupportUrl = "https://ko-fi.com/phatbloke"; // support and privacy contact (CIG's developer terms ask for one)
 
     [STAThread]
     static void Main()

@@ -57,10 +57,13 @@ LIMITATIONS
 
 SUPPORT AND PRIVACY CONTACT
   GitHub Issues: https://github.com/PhatBLOKE/starboard/issues
-  (Never post your telemetry passphrase or API keys there.)
 
-IT'S OPTIONAL AND FREE
-  Starboard works without it. Untick "Voice Copilot" on the next-but-one page
+IT'S FREE
+  It always will be. If it helps you and you'd like to say thanks, you can buy
+  the author a coffee on Ko-fi: https://ko-fi.com/phatbloke
+
+OPTIONAL
+  Starboard works without it. Untick "Voice Copilot" on the Components page
   if you don't want it. It installs as its own app with its own uninstaller.
   The AI box part runs on a separate Linux PC and is only needed if you pick
   that option; the free API key option needs no second PC.
