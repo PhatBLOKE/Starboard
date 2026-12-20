@@ -12,6 +12,7 @@
 - Layout editor: the new **Panel** box at the top of a selected panel swaps it for any other panel or a gauge in the same spot, so you no longer have to remove it and add another.
 - Brighter: the top-bar button (now **Bright**) starts at 200% and steps down 170, 140, 120, 100, 70, 45, 25%. Night dimming still takes over at night.
 - **Govee lights** (Settings > Pit lighting): works locally over Wi-Fi with Govee LAN Control, no cloud. "Find Govee lights" lists them, tick the ones to use, and they follow the same situations as WLED and Hue (hits and missiles flash). Windows app only.
+- **Change things in place:** right-click (or long-press) any panel to change what it is, what it shows, its style and colour, right there. The new **Style** button in the top bar changes the whole look (including Gantry), colour, text size, and all gauges at once.
 - The installer now asks where to put the Voice Copilot when you tick it (defaults to beside Starboard, or its current folder if already installed), instead of always using your user folder.
 
 ## Earlier fixes (1.4.3, 1.4.4)

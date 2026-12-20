@@ -212,6 +212,19 @@ body.replay{cursor:auto}body.replay #pick{bottom:5.5rem}body.replay #app{padding
 /* picker (preview or ?pick) */
 #pick{position:fixed;right:1rem;bottom:1rem;z-index:5;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;max-width:calc(100% - 2rem);padding:.6rem .8rem;background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--line2);border-radius:.4rem;font:500 14px/1.2 system-ui,sans-serif;color:var(--cy2);text-shadow:none;pointer-events:auto;cursor:auto}
 #pick label{display:flex;gap:.35rem;align-items:center}
+#stypop{position:fixed;top:4.2rem;right:1rem;z-index:9;width:min(46rem,calc(100% - 2rem));max-height:calc(100% - 5.5rem);overflow:auto;padding:1rem 1.2rem;background:#05090cf2;border:1px solid var(--line2);border-radius:.6rem;font:500 16px/1.3 system-ui,sans-serif;color:#dfe8ee;text-transform:none;letter-spacing:0;text-shadow:none;cursor:auto}
+#stypop h4{margin:.9rem 0 .5rem;font:700 13px/1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#8aa0ad}#stypop h4:first-of-type{margin-top:0}
+#stypop .sg{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.5rem}
+#stypop .sg button{min-height:3.2rem;padding:.5rem .7rem;border:2px solid #2b3a44;border-radius:.45rem;background:#0d161c;color:#dfe8ee;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer;text-align:left}
+#stypop .sg button[aria-pressed=true]{border-color:#5fd8ff;background:#123040}
+#stypop .sg button i{display:inline-block;width:1rem;height:1rem;border-radius:50%;vertical-align:-.15rem;margin-right:.45rem}
+#stypop .row{display:flex;justify-content:space-between;align-items:center;gap:1rem}#stypop .row button{min-height:2.6rem;padding:0 1.1rem;border:1px solid #3a4a55;border-radius:.4rem;background:#0d161c;color:#dfe8ee;font:600 15px system-ui;cursor:pointer}
+#stypop p{margin:.4rem 0 0;color:#8aa0ad;font-size:14px}
+#qpop{position:fixed;z-index:10;width:20rem;padding:.8rem 1rem 1rem;background:#05090cf5;border:1px solid var(--line2);border-radius:.6rem;font:500 15px/1.3 system-ui,sans-serif;color:#dfe8ee;text-transform:none;letter-spacing:0;text-shadow:none;cursor:auto;box-shadow:0 .5rem 2rem #000a}
+#qpop label{display:block;margin:.55rem 0 0;color:#8aa0ad;font-size:13px}#qpop select{display:block;width:100%;margin-top:.25rem;min-height:2.5rem;background:#0d161c;color:#dfe8ee;border:1px solid #3a4a55;border-radius:.35rem;font:500 15px system-ui;padding:0 .5rem}
+#qpop .row{display:flex;justify-content:space-between;align-items:center}#qpop b{font-size:16px}#qpop button{min-height:2.3rem;padding:0 .9rem;border:1px solid #3a4a55;border-radius:.35rem;background:#0d161c;color:#dfe8ee;font:600 14px system-ui;cursor:pointer}
+#qpop p{margin:.6rem 0 0;color:#8aa0ad;font-size:13px}
+body.appctl:not(.edit) #grid{pointer-events:auto}
 #pick select,#pick button{font:16px system-ui,sans-serif;min-height:44px;padding:0 .5rem;background:var(--bg);color:var(--cy2);border:1px solid var(--line2);border-radius:.3rem}
 #pick code{font:13px ui-monospace,monospace;color:var(--dim)}
 /* optional pen buttons (?buttons) */
@@ -395,6 +408,7 @@ body.edit #pick,body.edit #alert,body.edit #edge{display:none!important}
         <button id="v-eva" aria-pressed="false">EVA</button>
       </div>
       <button id="dim" aria-label="Dim display">Dim 100</button>
+      <button id="b-sty" class="tbtn" type="button" aria-expanded="false">Style</button>
       <button id="b-set" class="tbtn" type="button">Settings</button>
       <button id="b-lay" class="tbtn" type="button">Layout</button>
       <span class="num" id="clock">--:--</span>
@@ -477,6 +491,8 @@ body.edit #pick,body.edit #alert,body.edit #edge{display:none!important}
     <div id="perf" data-w="perf"><div id="perfi"></div></div>
   </div>
 </div>
+<div id="stypop" hidden role="dialog" aria-label="Style"></div>
+<div id="qpop" hidden role="dialog" aria-label="Change this panel"></div>
 <div id="pick" hidden>
   <label for="ps">Style <select id="ps"><option value="holo">Holographic</option><option value="crt">Amber CRT</option><option value="mfd">Green MFD</option><option value="glass">Glass</option><option value="industrial">Industrial</option><option value="gantry">Gantry (rounded elbows)</option></select></label>
   <label for="pc">Colour <select id="pc"><option value="">Style's own</option><option>cyan</option><option>amber</option><option>green</option><option>red</option><option>violet</option><option>white</option><option>orange</option><option>yellow</option><option>blue</option></select></label>
@@ -731,6 +747,7 @@ $('edmin').addEventListener('click',()=>{$('edbar').hidden=true;$('edshow').hidd
 $('edshow').addEventListener('click',()=>{$('edbar').hidden=false;$('edshow').hidden=true});
 if(appCtl){
   $('b-set').addEventListener('click',()=>window.chrome.webview.postMessage({type:'open',what:'setup'}));
+  $('b-sty').addEventListener('click',e=>{e.stopPropagation();toggleSty()});
   $('b-lay').addEventListener('click',()=>window.chrome.webview.postMessage({type:'open',what:'edit'}));
   addEventListener('keydown',e=>{if(e.key==='F11'){e.preventDefault();window.chrome.webview.postMessage({type:'fullscreen'})}});
   // in the borderless no-focus panel the pointer hides 3 s after you stop moving it; in a normal window it always shows
@@ -1766,6 +1783,55 @@ function render(){
     el.classList.toggle('na',!demo&&!b.rig&&(stale||S.game.state==='menu'||S.game.state==='loading'));
   }
 }
+const SKINNAMES={holo:'Holographic',crt:'Amber CRT',mfd:'Green MFD',glass:'Glass',industrial:'Industrial',gantry:'Gantry (rounded elbows)'};
+const SKINDOT={holo:'#5fd8ff',crt:'#ffb000',mfd:'#5dff8a',glass:'#9cc8ff',industrial:'#ffd23f',gantry:'#f2a65a'};
+function toggleSty(force){const P=$('stypop'),open=force??P.hidden;P.hidden=!open;$('b-sty').setAttribute('aria-expanded',String(open));if(open)renderSty()}
+function renderSty(){const P=$('stypop');
+  const gs=new Set();for(const z of LAY.sets)for(const v of Object.values(z.views||{}))for(const w of v||[])if(w.t==='gauge')gs.add(w.style||'arc');
+  const one=gs.size===1?[...gs][0]:'';
+  P.innerHTML=`<div class="row"><h4>Look of the whole panel</h4><button type="button" id="sty-x">Done</button></div>
+  <div class="sg">${SKINS.map(k=>`<button type="button" data-skin="${k}" aria-pressed="${look.skin===k}"><i style="background:${SKINDOT[k]}"></i>${esc(SKINNAMES[k]||k)}</button>`).join('')}</div>
+  <h4>Colour</h4><div class="sg">${['',...COLS].map(c=>`<button type="button" data-col="${c}" aria-pressed="${(look.colour||'')===c}"><i style="background:${c?COLMAP[c]:'conic-gradient(#5fd8ff,#ffb000,#5dff8a,#5fd8ff)'}"></i>${c?c[0].toUpperCase()+c.slice(1):'Style default'}</button>`).join('')}</div>
+  <h4>Text size</h4><div class="sg">${Object.keys(SIZES).map(z=>`<button type="button" data-size="${z}" aria-pressed="${look.size===z}">${z.toUpperCase()}</button>`).join('')}</div>
+  <h4>All gauges as</h4><div class="sg">${Object.entries(STYLES).filter(([k])=>k!=='compass').map(([k,l])=>`<button type="button" data-gs="${k}" aria-pressed="${one===k}">${esc(l)}</button>`).join('')}</div>
+  <p>${gs.size?'Changes every gauge in every layout. Fixed panels (speed dial, shields and so on) keep their own look. To change one panel, right-click or long-press it.':'Your layouts have no gauges yet: add some with Layout, then Add gauge.'}</p>`;
+  P.querySelector('#sty-x').addEventListener('click',()=>toggleSty(false));
+  P.querySelectorAll('[data-skin]').forEach(b=>b.addEventListener('click',()=>{look.skin=b.dataset.skin;applyLook();saveSettings();renderSty()}));
+  P.querySelectorAll('[data-col]').forEach(b=>b.addEventListener('click',()=>{look.colour=b.dataset.col;applyLook();saveSettings();renderSty()}));
+  P.querySelectorAll('[data-size]').forEach(b=>b.addEventListener('click',()=>{look.size=b.dataset.size;applyLook();saveSettings();renderSty()}));
+  P.querySelectorAll('[data-gs]').forEach(b=>b.addEventListener('click',()=>{const st=b.dataset.gs;
+    for(const z of LAY.sets)for(const v of Object.values(z.views||{}))for(const w of v||[])if(w.t==='gauge'){w.style=st;if(st==='twin'&&!w.src2)w.src2='boost'}
+    store.set('pd-layouts',JSON.stringify(LAY));rebuild();renderSty()}));
+}
+document.addEventListener('pointerdown',e=>{const P=$('stypop');if(!P.hidden&&!P.contains(e.target)&&e.target.id!=='b-sty')toggleSty(false);
+  const Q=$('qpop');if(!Q.hidden&&!Q.contains(e.target))Q.hidden=true});
+/* change a panel in place: right-click or long-press it on the live panel */
+const canQuick=()=>appCtl&&!edit&&!q.has('lock');
+let qW=null;
+function openQuick(w,x,y){qW=w;const Q=$('qpop');Q.hidden=false;renderQuick();
+  const r=Q.getBoundingClientRect();Q.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+'px';Q.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+'px'}
+function renderQuick(){const Q=$('qpop'),w=qW;if(!w){Q.hidden=true;return}
+  const list=liveSet().views[view]||[],haveT=new Set(list.filter(o=>o!==w).map(o=>o.t)),g=w.t==='gauge';
+  Q.innerHTML=`<div class="row"><b>Change this panel</b><button type="button" id="q-x">Done</button></div>
+  <label>Panel<select id="q-type"><option value="gauge">Gauge (pick any value)</option>${Object.entries(PARTS).filter(([k])=>!haveT.has(k)).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+  ${g?`<label>Shows<select id="q-src">${fieldOpts(w.src)}</select></label><label>Style<select id="q-style">${Object.entries(STYLES).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label>`:''}
+  <label>Colour<select id="q-col"><option value="">Theme colour</option>${COLS.map(c=>`<option value="${c}">${c[0].toUpperCase()+c.slice(1)}</option>`).join('')}</select></label>
+  <p>Saved straight away. Moving and resizing is in Layout.</p>`;
+  $('q-type').value=g?'gauge':w.t;if(g)$('q-style').value=w.style||'arc';$('q-col').value=COLMAP[w.colour]?w.colour:'';
+  const save=()=>{store.set('pd-layouts',JSON.stringify(LAY));rebuild()};
+  $('q-x').addEventListener('click',()=>{Q.hidden=true});
+  $('q-type').addEventListener('change',e=>{const v=e.target.value;for(const k of['src','src2','style','min','max','amber','red','dir','say','label'])delete w[k];
+    if(v==='gauge')Object.assign(w,{id:newId(),t:'gauge',src:'hull',style:'arc'});else Object.assign(w,{id:v,t:v});save();renderQuick()});
+  $('q-src')?.addEventListener('change',e=>{w.src=e.target.value;for(const k of['min','max','amber','red','dir'])delete w[k];save()});
+  $('q-style')?.addEventListener('change',e=>{w.style=e.target.value;if(w.style==='twin'&&!w.src2)w.src2='boost';save()});
+  $('q-col').addEventListener('change',e=>{if(e.target.value)w.colour=e.target.value;else delete w.colour;save()});
+}
+const wdOf=t=>t?.closest?.('#grid .wd');
+$('grid').addEventListener('contextmenu',e=>{const el=wdOf(e.target);if(!canQuick()||!el?._w)return;e.preventDefault();openQuick(el._w,e.clientX,e.clientY)});
+{let lp=null;$('grid').addEventListener('pointerdown',e=>{const el=wdOf(e.target);if(!canQuick()||!el?._w||e.button!==0||e.target.closest('#btns,button'))return;
+  const x=e.clientX,y=e.clientY;clearTimeout(lp);lp=setTimeout(()=>openQuick(el._w,x,y),650);
+  const stop=()=>{clearTimeout(lp);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);removeEventListener('pointermove',mv)},mv=ev=>{if(Math.hypot(ev.clientX-x,ev.clientY-y)>12)stop()};
+  addEventListener('pointerup',stop);addEventListener('pointercancel',stop);addEventListener('pointermove',mv)})}
 applyLook();
 let tickN=0;setInterval(()=>{if(++tickN%5===0)document.body.classList.toggle('blink');if(document.hidden)return;if(demo)demoTick();if(replay)replayTick();sense();render()},100);
 if(demo)demoTick();
