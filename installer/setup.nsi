@@ -255,7 +255,7 @@ Section "Panel app (required)" SecMain
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
 SectionEnd
 
-Section /o "Voice Copilot (optional): talk to your ship" SecVC
+Section /o "Voice Copilot (optional)" SecVC
   SetOutPath "$PLUGINSDIR"
   File "${SRC}/SC-Voice-Copilot-Setup.exe"
   DetailPrint "Installing SC Voice Copilot..."

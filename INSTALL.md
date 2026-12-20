@@ -136,7 +136,7 @@ Data only goes to devices on your own network that know the code. After 5 wrong 
 
 ## 7b. Voice Copilot (optional)
 
-1. When you run `Starboard-Setup.exe`, tick **Voice Copilot (optional): talk to your ship** on the Components page.
+1. When you run `Starboard-Setup.exe`, tick **Voice Copilot (optional)** on the Components page.
 2. The next page explains what the copilot does and how it uses your data. Read it, then click **I understand**.
 3. After install, start **SC Voice Copilot** from the Start menu. Its Setup opens the first time.
 4. **Pick where its brain lives.** The copilot always runs on Windows; only the AI part can live elsewhere:
