@@ -18,6 +18,7 @@ public sealed class Settings
     public bool Actions { get; set; } = true;          // let button presses send game actions
     public bool Lan { get; set; } = false;
     public bool LockPanel { get; set; } = false;
+    public bool SafeGraphics { get; set; } = false;   // draw without the graphics card (for driver hangs)
     public string PanelMode { get; set; } = "window";  // window: normal window (resize, minimise, maximise, close) | kiosk: borderless full screen that never takes focus
     public int[]? PanelBounds { get; set; }            // last normal size and place of the panel window
     public bool PanelMaximised { get; set; } = true;
@@ -66,6 +67,8 @@ static class Program
     {
         string cmd = args.FirstOrDefault()?.TrimStart('-', '/').ToLowerInvariant() ?? "";
         using var mutex = new Mutex(true, AppId, out bool first);
+        // a restart (Safe graphics switch) waits for the old copy to close
+        if (!first && cmd == "restart") { try { first = mutex.WaitOne(10000); } catch (AbandonedMutexException) { first = true; } cmd = ""; }
         if (!first)
         {
             // already running: pass the request on to it
@@ -169,7 +172,7 @@ sealed class TrayApp : ApplicationContext
         try
         {
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpaceSimPit", "webview");
-            var opts = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-features=Translate");
+            var opts = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-features=Translate" + (S.SafeGraphics || Environment.GetCommandLineArgs().Contains("--safe-graphics") ? " --disable-gpu --disable-gpu-compositing" : ""));
             env = await CoreWebView2Environment.CreateAsync(null, data, opts);
         }
         catch (WebView2RuntimeNotFoundException)
@@ -378,6 +381,12 @@ sealed class TrayApp : ApplicationContext
         m.Items.Add("Edit layout…", null, (_, _) => ShowEditor());
         m.Items.Add("Replay a session…", null, (_, _) => ShowReplay());
         m.Items.Add(new ToolStripSeparator());
+        m.Items.Add(new ToolStripMenuItem("Safe graphics (no graphics card, restarts)", null, (_, _) =>
+        {
+            S.SafeGraphics = !S.SafeGraphics; S.Save();
+            try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, Arguments = "--restart" }); } catch { }
+            tray.Visible = false; ExitThread();
+        }) { Checked = S.SafeGraphics });
         m.Items.Add("Open the settings folder", null, (_, _) => Process.Start(new ProcessStartInfo(Program.WebDir()) { UseShellExecute = true }));
         m.Items.Add("Exit", null, (_, _) => { tray.Visible = false; ExitThread(); });
     }
