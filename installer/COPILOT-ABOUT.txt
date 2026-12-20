@@ -1,0 +1,66 @@
+SC VOICE COPILOT: WHAT IT DOES AND WHY
+======================================
+
+An unofficial, fan-made, FREE voice copilot for Star Citizen. Not made or endorsed
+by Cloud Imperium Games or Roberts Space Industries.
+
+WHAT IT DOES
+  You talk, it answers out loud and does what you ask in the game.
+  - "Gear down", "request landing", "shields on", "quantum mode": done instantly,
+    without any AI or internet (63 built-in commands you can change or add to).
+  - "How's my fuel?", "Where am I?", "Shield status?": answered instantly from the
+    game's own telemetry, on this PC.
+  - Anything else ("What's a good ship for mining?", "Open the doors and lights on")
+    goes to an AI that answers in character and can use the game's official actions.
+  - Push-to-talk on any key, mouse or joystick button, or voice activation.
+  - Personalities (deadpan, smug, butler, ship computer, or write your own).
+
+WHY
+  Paid voice assistants charge a monthly fee mostly for running the AI on their
+  servers. This does the same job for free, two ways:
+
+  1. YOUR OWN AI BOX: a spare Linux PC on your home network (an old 8 GB graphics
+     card like a GTX 1080 is enough) runs the brain, hearing and voices. Free, private,
+     no daily limits. One script sets it up.
+  2. A FREE API KEY: nothing else to install. The brain runs on a company's free
+     tier (Google Gemini or Groq). Hearing runs on this PC.
+
+HOW IT USES YOUR DATA
+  - Your voice is turned into text on this PC, or on your own AI box.
+  - Route 1 (AI box): nothing leaves your home network.
+  - Route 2 (free API key): the TEXT of what you say to the AI (not instant
+    commands, not status questions) is sent to the service you chose, under its own
+    terms. Free tiers may use that text to improve their products, depending on
+    where you live (Google: not in the UK, EEA or Switzerland). Your ship status
+    and game telemetry are NEVER sent to a cloud service.
+  - Settings stay on this PC in %LOCALAPPDATA%\SCVoiceCopilot. API keys are
+    encrypted for your Windows account. No accounts, no tracking, no analytics.
+
+WHAT IT WILL AND WON'T DO IN THE GAME
+  - It only acts when YOU ask it to. It never does anything on its own because of
+    something happening in the game. That follows CIG's developer terms.
+  - It uses Star Citizen's official Game Telemetry API (Options > Comms > Game
+    Telemetry must be on, and telemetry actions on for voice actions).
+  - Eject, self destruct and jettisoning cargo need you to say "confirm" straight after.
+  - A few things the official API doesn't cover (shield faces, countermeasures)
+    press your own key bindings instead, and only while Star Citizen is in front.
+
+LIMITATIONS
+  - Free API tiers have daily limits that the companies change without notice
+    (Groq cut its free tier from 1,000 to 100 requests a day in December 2026).
+    Instant commands and status answers never count against them.
+  - A local AI is cleverer than nothing and less clever than the big cloud ones.
+  - The game's telemetry has no target, cargo or salvage data, so it can't tell
+    you about those.
+  - Speech recognition on this PC uses a little CPU while you speak.
+  - Windows 10 (2004) or newer, 64-bit.
+
+SUPPORT AND PRIVACY CONTACT
+  GitHub Issues: https://github.com/PhatBLOKE/starboard/issues
+  (Never post your telemetry passphrase or API keys there.)
+
+IT'S OPTIONAL AND FREE
+  Starboard works without it. Untick "Voice Copilot" on the next-but-one page
+  if you don't want it. It installs as its own app with its own uninstaller.
+  The AI box part runs on a separate Linux PC and is only needed if you pick
+  that option; the free API key option needs no second PC.

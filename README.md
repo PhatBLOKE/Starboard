@@ -52,6 +52,39 @@ Starboard shows your ship, your body and your surroundings on a second screen be
 - **Flight recorder**: records live sessions at 2 snapshots a second and keeps the last 5. Replay them with play and pause, 1× to 60× speed and scrubbing. Export and import recordings as JSON.
 - **Auto-dim** by the clock, or from a Stream Deck key through the bridge.
 
+## Voice Copilot (optional)
+
+Starboard can install **SC Voice Copilot** alongside it: you talk, it answers out loud and does what you ask in the game ("gear down", "how's my fuel?", "plot a route home"). It's **off unless you tick it** in the installer, and it installs as its own app with its own uninstaller, so you can remove it without touching Starboard.
+
+### Two separate installs
+
+| Install | Where it goes | File | Needed? |
+|---|---|---|---|
+| **Starboard + Voice Copilot** | Your **Windows gaming PC** | `Starboard-Setup.exe`, tick **Voice Copilot** on the Components page | Yes, if you want the copilot |
+| **AI box** | A **spare Linux PC** with a graphics card | `Starboard-AI-Box-Linux.tar.gz` | **Only** for brain option 2 below |
+
+The copilot itself **always runs on Windows**, next to the game: it hears your microphone, handles push-to-talk, reads the game's telemetry and presses your keys. What changes is where its **brain** (the AI that answers the open questions) lives.
+
+### Where the brain lives: pick one
+
+| Option | What you need | Good | Not so good |
+|---|---|---|---|
+| **1. Free cloud AI (Google Gemini).** The default. | A free API key (no card). **No graphics card needed.** | Nothing else to set up. Clever. | Daily limits on the free tier. Your question goes to Google (ship status never does). |
+| **2. Your own Linux AI box.** | A spare Linux PC with an NVIDIA card (8 GB works, e.g. a GTX 1080) and `Starboard-AI-Box-Linux.tar.gz` | Unlimited, private, no internet needed | A second PC, and a local AI is less clever than the big cloud ones |
+| **3. Local AI on the gaming PC itself.** | [Ollama](https://ollama.com) on Windows, then in the copilot's Setup pick **Other (OpenAI-compatible)** with the address `http://localhost:11434/v1` | Unlimited, private, one PC | Fights Star Citizen for graphics memory. SC alone uses most of 8 GB, so you want **about 16 GB of VRAM or more** to run both comfortably |
+
+Whichever you pick, **instant commands** ("gear down", "shields on", 63 of them) and **status questions** ("where am I?") work without any AI or internet, and speech recognition runs on your PC's processor, so no graphics card is needed for those either.
+
+**Setting up the AI box (option 2):** copy `Starboard-AI-Box-Linux.tar.gz` to the Linux PC, then:
+```
+tar xzf Starboard-AI-Box-Linux.tar.gz
+cd starboard-ai-box
+./install-aibox.sh
+```
+It installs Ollama with a model to suit your card, plus speech services, and prints the address to type into the copilot's Setup. Keep it on your home network: **never forward its ports (11434 and 8000) on your router.** `./uninstall-aibox.sh` removes it.
+
+The copilot's own guide (installed with it, also in `copilot/docs/README.md`) covers settings, commands and troubleshooting.
+
 ## Files
 
 | File | What it is |
@@ -61,6 +94,7 @@ Starboard shows your ship, your body and your surroundings on a second screen be
 | `app/proto/` | CIG's Game Telemetry API definitions, unchanged, with their licence |
 | `linux/` | Source of the Linux version (game link and panel server, no window). Build with `dotnet publish -c Release -r linux-x64` |
 | `installer/setup.nsi` | The installer script (NSIS) |
+| `copilot/` | Source of the optional SC Voice Copilot (C#, .NET 10) and its AI box scripts (`copilot/aibox/`) |
 | `*.bat` | Optional: run the panel in Edge's kiosk mode instead of the app |
 | `voices\README.txt` | How to add your own recorded callouts |
 | `config.example.js` | Settings: copy to `config.js` and edit |

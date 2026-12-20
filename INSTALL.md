@@ -28,7 +28,11 @@ Open the [Releases page](https://github.com/PhatBLOKE/starboard/releases) and do
 |---|---|
 | `Starboard-Setup.exe` | You're on Windows. **Pick this one if unsure.** |
 | `Starboard-Portable.zip` | You're on Windows and don't want to install anything (for example, it runs from a USB stick) |
-| `starboard-linux-x64.tar.gz` | You play on Linux |
+| `starboard-linux-x64.tar.gz` | You play Star Citizen on Linux |
+
+**Want the Voice Copilot?** There are two separate installs, for two different computers:
+- **Windows gaming PC:** `Starboard-Setup.exe`. Tick **Voice Copilot** on the Components page. That's all most people need.
+- **Spare Linux PC (optional):** `Starboard-AI-Box-Linux.tar.gz`, only if you want the copilot's brain on your own machine. See [section 7b](#7b-voice-copilot-optional).
 
 ---
 
@@ -127,6 +131,21 @@ Turn any tablet or phone into a touch panel. Tap a shield face, a power column o
 5. Tip: use the browser's *Add to Home screen* so it opens full screen like an app.
 
 Data only goes to devices on your own network that know the code. After 5 wrong codes, Starboard stops accepting codes for a minute.
+
+---
+
+## 7b. Voice Copilot (optional)
+
+1. When you run `Starboard-Setup.exe`, tick **Voice Copilot (optional): talk to your ship** on the Components page.
+2. The next page explains what the copilot does and how it uses your data. Read it, then click **I understand**.
+3. After install, start **SC Voice Copilot** from the Start menu. Its Setup opens the first time.
+4. **Pick where its brain lives.** The copilot always runs on Windows; only the AI part can live elsewhere:
+   - **Free cloud AI (Gemini), the default.** No graphics card needed. In Setup pick **Google Gemini**, press **Get a free key**, sign in, paste the key, **Test**, **Save**.
+   - **Your own Linux AI box.** On the Linux PC: `tar xzf Starboard-AI-Box-Linux.tar.gz`, `cd starboard-ai-box`, `./install-aibox.sh`. It prints an address; type it into the copilot's Setup. Never forward its ports on your router.
+   - **Local AI on the gaming PC.** Install [Ollama](https://ollama.com) on Windows, then in Setup pick **Other (OpenAI-compatible)** with the address `http://localhost:11434/v1` and the model you pulled. Only sensible with about **16 GB of graphics memory or more**, because Star Citizen already uses most of 8 GB.
+5. Instant commands ("gear down") and status questions ("how's my fuel?") work with any option, even offline.
+
+To remove the copilot, uninstall **SC Voice Copilot** in Windows' **Settings > Apps**. Starboard stays.
 
 ---
 

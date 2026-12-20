@@ -3,7 +3,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !define APP "Starboard"
-!define VER "1.4.0"
+!define VER "1.4.1"
 !define EXE "Starboard.exe"
 !define MIDEXE "Star Citizen Telemetry App.exe"
 !define MIDKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\StarCitizenTelemetryApp"
@@ -51,6 +51,12 @@ VIAddVersionKey "LegalCopyright" "MIT licence. Unofficial fan project, not made 
 !insertmacro MUI_PAGE_LICENSE "${SRC}/LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
+!define MUI_PAGE_HEADER_TEXT "Voice Copilot: what it does and why"
+!define MUI_PAGE_HEADER_SUBTEXT "Only shown because you ticked Voice Copilot. Nothing has been installed yet."
+!define MUI_LICENSEPAGE_TEXT_TOP "What the optional voice copilot does, how it uses your data, and its limits."
+!define MUI_LICENSEPAGE_BUTTON "I understand >"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipCopilotPage
+!insertmacro MUI_PAGE_LICENSE "${SRC}/COPILOT-ABOUT.txt"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -97,6 +103,7 @@ Function FindWebView2
 FunctionEnd
 
 Function .onInit
+  InitPluginsDir
   nsExec::Exec 'taskkill /IM "${EXE}" /F'
   nsExec::Exec 'taskkill /IM "${OLDEXE}" /F'
   nsExec::Exec 'taskkill /IM "${MIDEXE}" /F'
@@ -245,14 +252,35 @@ Section "Panel app (required)" SecMain
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
 SectionEnd
 
+Section /o "Voice Copilot (optional): talk to your ship" SecVC
+  SetOutPath "$PLUGINSDIR"
+  File "${SRC}/SC-Voice-Copilot-Setup.exe"
+  DetailPrint "Installing SC Voice Copilot..."
+  ExecWait '"$PLUGINSDIR\SC-Voice-Copilot-Setup.exe" /S' $0
+  Delete "$PLUGINSDIR\SC-Voice-Copilot-Setup.exe"
+  ${If} $0 == 0
+    DetailPrint "SC Voice Copilot installed. It is in the Start menu, with the AI box (Linux) files beside it."
+  ${Else}
+    DetailPrint "SC Voice Copilot setup ended with code $0."
+  ${EndIf}
+  SetOutPath "$INSTDIR"
+SectionEnd
+
 Section "Desktop shortcut" SecDesk
   Delete "$DESKTOP\Start pen panel.lnk"
   CreateShortCut "$DESKTOP\${APP}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0 SW_SHOWNORMAL "" "Show the telemetry panel"
 SectionEnd
 
+Function SkipCopilotPage
+  ${IfNot} ${SectionIsSelected} ${SecVC}
+    Abort
+  ${EndIf}
+FunctionEnd
+
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "The panel app, the layout and voice editor, replay, and Start menu shortcuts."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesk} "A desktop shortcut."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecVC} "Optional. A free voice copilot: you talk, it answers and does what you ask. Installs as its own app with its own uninstaller. The AI can run on a spare Linux PC (scripts included) or use a free API key."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Function un.onInit

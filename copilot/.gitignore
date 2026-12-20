@@ -1,0 +1,4 @@
+app-src/bin/
+app-src/obj/
+stage/
+dist/
