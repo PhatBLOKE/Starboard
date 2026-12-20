@@ -220,6 +220,7 @@ body.replay{cursor:auto}body.replay #pick{bottom:5.5rem}body.replay #app{padding
 #stypop .sg button i{display:inline-block;width:1rem;height:1rem;border-radius:50%;vertical-align:-.15rem;margin-right:.45rem}
 #stypop .row{display:flex;justify-content:space-between;align-items:center;gap:1rem}#stypop .row button{min-height:2.6rem;padding:0 1.1rem;border:1px solid #3a4a55;border-radius:.4rem;background:#0d161c;color:#dfe8ee;font:600 15px system-ui;cursor:pointer}
 #stypop p{margin:.4rem 0 0;color:#8aa0ad;font-size:14px}
+body.touch #b-sty{display:block;font:600 .85rem/1 var(--font);letter-spacing:.1em;text-transform:var(--tt);color:var(--dim);background:transparent;border:1px solid var(--line);padding:0 1rem;min-height:2.6rem;cursor:pointer}
 #qpop{position:fixed;z-index:10;width:20rem;padding:.8rem 1rem 1rem;background:#05090cf5;border:1px solid var(--line2);border-radius:.6rem;font:500 15px/1.3 system-ui,sans-serif;color:#dfe8ee;text-transform:none;letter-spacing:0;text-shadow:none;cursor:auto;box-shadow:0 .5rem 2rem #000a}
 #qpop label{display:block;margin:.55rem 0 0;color:#8aa0ad;font-size:13px}#qpop select{display:block;width:100%;margin-top:.25rem;min-height:2.5rem;background:#0d161c;color:#dfe8ee;border:1px solid #3a4a55;border-radius:.35rem;font:500 15px system-ui;padding:0 .5rem}
 #qpop .row{display:flex;justify-content:space-between;align-items:center}#qpop b{font-size:16px}#qpop button{min-height:2.3rem;padding:0 .9rem;border:1px solid #3a4a55;border-radius:.35rem;background:#0d161c;color:#dfe8ee;font:600 14px system-ui;cursor:pointer}
@@ -456,8 +457,8 @@ body.edit #pick,body.edit #alert,body.edit #edge{display:none!important}
           <div id="vo2"><div class="lbl">Oxygen</div><span class="num big" id="vo">100</span><span class="unit">%</span><div class="bar" id="vob"><i></i></div></div>
           <div><div class="lbl">Health</div><span class="num big" id="vh">100</span><span class="unit">%</span><div class="bar" id="vhb"><i></i></div></div>
           <div class="duo">
-            <div><div class="lbl">Hunger</div><span class="num big" id="vhu">0</span><span class="unit">%</span><div class="bar" id="vhub"><i></i></div></div>
-            <div><div class="lbl">Thirst</div><span class="num big" id="vth">0</span><span class="unit">%</span><div class="bar" id="vthb"><i></i></div></div>
+            <div><div class="lbl">Food</div><span class="num big" id="vhu">0</span><span class="unit">%</span><div class="bar" id="vhub"><i></i></div></div>
+            <div><div class="lbl">Water</div><span class="num big" id="vth">0</span><span class="unit">%</span><div class="bar" id="vthb"><i></i></div></div>
           </div>
           <div class="duo">
             <div><div class="lbl">Heart rate</div><span class="num big" id="vhr">—</span><span class="unit">bpm</span></div>
@@ -551,7 +552,14 @@ const ro=!q.has('buttons')&&!touch;document.body.classList.toggle('ro',ro);
 // inside the app, the status panel still takes clicks on its top bar: view tabs, dim, Settings and Layout (the window never takes focus from the game)
 const appCtl=ro&&!!window.chrome?.webview&&!q.has('setup')&&!q.has('edit')&&!q.has('replay')&&!q.has('lock');document.body.classList.toggle('appctl',appCtl);
 const roV=ro&&!appCtl;
-const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}if((k==='pd-settings'||k==='pd-layouts')&&!shareMute){clearTimeout(store.t);store.t=setTimeout(()=>shareOut(),300)}}};
+/* PC panel and tablet share one look and layout set, kept by the Starboard app: a change on either shows on the other */
+let shareMute=false;
+function shareOut(hello){const m={type:hello?'shareHello':'share',settings:store.get('pd-settings')||'',layouts:store.get('pd-layouts')||''};
+  if(window.chrome?.webview)window.chrome.webview.postMessage(m);else if(typeof ws!=='undefined'&&ws&&ws.readyState===1&&q.has('touch'))ws.send(JSON.stringify(m))}
+function applyShared(m){let ch=false;shareMute=true;
+  for(const[k,v]of[['pd-settings',m.settings],['pd-layouts',m.layouts]])if(typeof v==='string'&&v&&v!==store.get(k)){store.set(k,v);ch=true}
+  shareMute=false;if(ch&&!edit&&!setupMode)location.reload()}
 const deep=(a,b)=>{for(const k in b){const v=b[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&a[k]&&typeof a[k]==='object')deep(a[k],v);else a[k]=v}return a};
 /* defaults; config.js (window.PIT_CONFIG) overrides any of them */
 const CFG=deep({
@@ -602,7 +610,7 @@ const S={
     ann:{pwr:'nominal',wpn:'nominal',thr:'nominal',shld:'nominal',cool:'nominal',qdrv:'nominal',radr:'nominal',prox:'off',hit:'off',misl:'off'},
     wpn:{preset:'',ready:null,total:null,gimbalLocked:false,stagger:false},cm:{decoy:0,noise:0}},
   qt:{state:'idle',spool:0,calib:0,eta:null,dist:null,dest:''},
-  player:{role:'pilot',health:1,o2:1,hunger:0,thirst:0,heartRate:null,temp:null,uec:null,helmet:true,torch:false},
+  player:{role:'pilot',health:1,o2:1,hunger:1,thirst:1,heartRate:null,temp:null,uec:null,helmet:true,torch:false},
   env:{radiation:null,extTemp:null,breathable:null,gravity:null,pressure:null,lightAmp:false},
   loc:{body:'',zone:'',jurisdiction:'',armistice:false,crimeStat:0},
   contract:{title:'',giver:'',objective:'',done:null,total:null,expires:null},
@@ -768,7 +776,7 @@ function tapFor(el){
 if(touch){
   let downEl=null;
   document.addEventListener('pointerdown',e=>{downEl=edit||setupMode?null:tapFor(e.target)?.[0]||null});
-  document.addEventListener('pointerup',e=>{const r=tapFor(e.target);if(!r||r[0]!==downEl)return;downEl=null;const[el,t]=r;
+  document.addEventListener('pointerup',e=>{const r=tapFor(e.target);if(!r||r[0]!==downEl||!$('qpop').hidden)return;downEl=null;const[el,t]=r;
     send(t.key?{type:'key',id:t.key}:{type:'action',action:t.a});el.classList.remove('tapped');void el.getBoundingClientRect();el.classList.add('tapped')});
   for(const[sel]of TAPS)for(const el of document.querySelectorAll(sel))el.classList.add('tap');
 }
@@ -799,6 +807,7 @@ function onFeed(m){
   else if(m&&m.type==='status')bstat=String(m.status||'');
   else if(m&&m.type==='dim')bridgeDim=m.level==null?null:clamp(+m.level||100,5,100);
   else if(m&&m.type==='result')actResult(m);
+  else if(m&&m.type==='shared')applyShared(m);
 }
 function connect(){
   if(appFeed){ws={readyState:1,send:t=>appHost.postMessage(JSON.parse(t))};appHost.addEventListener('message',e=>onFeed(e.data));appHost.postMessage({type:'feedHello'});return}
@@ -863,7 +872,7 @@ function demoTick(){
     s.gear=u<.3?'up':u<.45?'moving':'down';s.doors=u>.9?'moving':'closed';s.ifcs.prox=true;merge(S.loc,{body:'Daymar',zone:'Shubin Mining SAL-2',armistice:true})}
   else if(T<145){S.game.regime='onfoot';s.speed=0;s.vspeed=0;s.radarAlt=0;s.doors='open';s.gear='down';merge(S.loc,{body:'Daymar',zone:'Shubin Mining SAL-2',jurisdiction:'UEE',armistice:true});
     const u=(T-130)/15;Object.assign(E,{radiation:.02,extTemp:21,breathable:true,gravity:1,pressure:1013,lightAmp:false});D.o2=Math.min(1,D.o2+.01);
-    Object.assign(Pl,{health:1-u*.06,hunger:.32+u*.04,thirst:.41+u*.06,heartRate:Math.round(78+w(T*2)*8),temp:37})}
+    Object.assign(Pl,{health:1-u*.06,hunger:.68-u*.04,thirst:.59-u*.06,heartRate:Math.round(78+w(T*2)*8),temp:37})}
   else{S.game.regime='eva';const u=(T-145)/20;merge(S.loc,{body:'Daymar',zone:'Orbital debris field',jurisdiction:'UEE',armistice:false});
     D.o2=Math.max(0,D.o2-.0016);Object.assign(E,{radiation:.12+u*.5,extTemp:-140,breathable:false,gravity:0,pressure:0,lightAmp:u>.5});
     Object.assign(Pl,{heartRate:Math.round(96+u*28+w(T*3)*5),temp:36})}
@@ -1166,8 +1175,8 @@ const FIELDS={
   o2:{g:'Body',l:'Oxygen',u:'%',max:100,amber:40,red:20,dir:'below',get:s=>P100(s.player.o2)},
   o2time:{g:'Body',l:'Oxygen time left',u:'min',max:30,d:1,amber:5,red:2,dir:'below',get:()=>o2est==null?null:o2est/60},
   health:{g:'Body',l:'Health',u:'%',max:100,amber:60,red:30,dir:'below',get:s=>P100(s.player.health)},
-  hunger:{g:'Body',l:'Hunger',u:'%',max:100,amber:60,red:80,get:s=>P100(s.player.hunger)},
-  thirst:{g:'Body',l:'Thirst',u:'%',max:100,amber:60,red:80,get:s=>P100(s.player.thirst)},
+  hunger:{g:'Body',l:'Food',u:'%',max:100,amber:40,red:20,dir:'below',get:s=>P100(s.player.hunger)},
+  thirst:{g:'Body',l:'Water',u:'%',max:100,amber:40,red:20,dir:'below',get:s=>P100(s.player.thirst)},
   heart:{g:'Body',l:'Heart rate',u:'bpm',min:40,max:200,amber:150,red:180,get:s=>s.player.heartRate},
   btemp:{g:'Body',l:'Body temperature',u:'°',min:30,max:42,d:1,amber:38.5,red:40,get:s=>s.player.temp},
   rad:{g:'Environment',l:'Radiation',max:2,d:2,amber:.3,red:.7,get:s=>s.env.radiation,sub:s=>{const r=s.env.radiation;return r==null?'':r>=1.5?'Critical':r>=.7?'Danger':r>=.3?'Warning':'Safe'}},
@@ -1660,7 +1669,7 @@ function renderSetup(){
       <p>Layouts: ${LAY.sets.map(z=>esc(z.name)).join(', ')}.</p>`;
     on('s-edit','click',()=>{const u=new URL(location.href);u.searchParams.delete('setup');u.searchParams.set('edit','');location.href=u.href.replace('edit=','edit')})}
 }
-if(host){host.addEventListener('message',e=>{const m=e.data;if(m&&m.type==='goveeFound'){goveeShow?.(m.list||[]);return}if(m&&m.type==='app'){appState=m;if(setupMode&&(stSec==='screen'||stSec==='keys')&&!document.querySelector('.kbtn.wait')&&!document.activeElement?.closest('#st-body input'))renderSetup()}});host.postMessage({type:'getApp'})}
+if(host){host.addEventListener('message',e=>{const m=e.data;if(m&&m.type==='shared'){applyShared(m);return}if(m&&m.type==='goveeFound'){goveeShow?.(m.list||[]);return}if(m&&m.type==='app'){appState=m;if(setupMode&&(stSec==='screen'||stSec==='keys')&&!document.querySelector('.kbtn.wait')&&!document.activeElement?.closest('#st-body input'))renderSetup()}});host.postMessage({type:'getApp'});shareOut(true)}
 addEventListener('storage',e=>{if(e.key==='pd-settings'&&!setupMode&&!edit)location.reload()});
 /* ---------- render ---------- */
 const LINKMSG={'waiting for game':['Waiting for game','amb'],'no passphrase':['No telemetry passphrase','red'],'passphrase rejected':['Passphrase refused','red'],
@@ -1752,8 +1761,8 @@ function render(){
     $('vo2').style.order=eva?0:1;$('vo2').classList.toggle('o2',eva);
     tx('vo',pct(p.o2));setBar('vob',p.o2,p.o2<.2?'red':p.o2<.4?'amb':'');
     tx('vh',pct(p.health));setBar('vhb',p.health,p.health<.3?'red':p.health<.6?'amb':'');
-    tx('vhu',pct(p.hunger));setBar('vhub',p.hunger,p.hunger>.8?'red':p.hunger>.6?'amb':'');
-    tx('vth',pct(p.thirst));setBar('vthb',p.thirst,p.thirst>.8?'red':p.thirst>.6?'amb':'');
+    tx('vhu',pct(p.hunger));setBar('vhub',p.hunger,p.hunger<.2?'red':p.hunger<.4?'amb':'');
+    tx('vth',pct(p.thirst));setBar('vthb',p.thirst,p.thirst<.2?'red':p.thirst<.4?'amb':'');
     tx('vhr',f0(p.heartRate));$('vhr').classList.toggle('amb-t',p.heartRate>150);
     tx('vt',p.temp==null?'—':Math.round(p.temp));
     tx('preg',eva?'EVA':'On foot');cls('preg','tag '+(eva?'amb':'on'));
@@ -1806,7 +1815,7 @@ function renderSty(){const P=$('stypop');
 document.addEventListener('pointerdown',e=>{const P=$('stypop');if(!P.hidden&&!P.contains(e.target)&&e.target.id!=='b-sty')toggleSty(false);
   const Q=$('qpop');if(!Q.hidden&&!Q.contains(e.target))Q.hidden=true});
 /* change a panel in place: right-click or long-press it on the live panel */
-const canQuick=()=>appCtl&&!edit&&!q.has('lock');
+const canQuick=()=>(appCtl||touch)&&!edit&&!setupMode&&!q.has('lock');
 let qW=null;
 function openQuick(w,x,y){qW=w;const Q=$('qpop');Q.hidden=false;renderQuick();
   const r=Q.getBoundingClientRect();Q.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+'px';Q.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+'px'}
@@ -1827,9 +1836,9 @@ function renderQuick(){const Q=$('qpop'),w=qW;if(!w){Q.hidden=true;return}
   $('q-col').addEventListener('change',e=>{if(e.target.value)w.colour=e.target.value;else delete w.colour;save()});
 }
 const wdOf=t=>t?.closest?.('#grid .wd');
-$('grid').addEventListener('contextmenu',e=>{const el=wdOf(e.target);if(!canQuick()||!el?._w)return;e.preventDefault();openQuick(el._w,e.clientX,e.clientY)});
-{let lp=null;$('grid').addEventListener('pointerdown',e=>{const el=wdOf(e.target);if(!canQuick()||!el?._w||e.button!==0||e.target.closest('#btns,button'))return;
-  const x=e.clientX,y=e.clientY;clearTimeout(lp);lp=setTimeout(()=>openQuick(el._w,x,y),650);
+$('grid').addEventListener('contextmenu',e=>{const el=wdOf(e.target);if(touch||!canQuick()||!el?._w)return;e.preventDefault();openQuick(el._w,e.clientX,e.clientY)});
+{let lp=null;$('grid').addEventListener('pointerdown',e=>{const el=wdOf(e.target);if(!canQuick()||!el?._w||e.button!==0||e.target.closest('#btns,button'))return;if(!touch&&e.pointerType==='mouse')return;
+  const x=e.clientX,y=e.clientY;clearTimeout(lp);lp=setTimeout(()=>openQuick(el._w,x,y),touch?1000:650);
   const stop=()=>{clearTimeout(lp);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);removeEventListener('pointermove',mv)},mv=ev=>{if(Math.hypot(ev.clientX-x,ev.clientY-y)>12)stop()};
   addEventListener('pointerup',stop);addEventListener('pointercancel',stop);addEventListener('pointermove',mv)})}
 applyLook();
