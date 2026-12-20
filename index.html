@@ -1432,7 +1432,8 @@ function renderInsp(){
   const left=sel.x+sel.w/2>=GC/2;P.style.left=left?'1rem':'auto';P.style.right=left?'auto':'1rem';
   const g=sel.t==='gauge',f=g?FIELDS[sel.src]:null,ph=v=>v==null?'none':String(v);
   const colOpt=`<option value="">Theme colour</option>${Object.keys(COLMAP).map(c=>`<option value="${c}">${c[0].toUpperCase()+c.slice(1)}</option>`).join('')}<option value="custom">Custom…</option>`;
-  let h=`<h3>${g?'Gauge':esc(PARTS[sel.t])}</h3><label>Label<input id="i-label" maxlength="40" placeholder="${esc(g?f.l:PARTS[sel.t])}"></label>`;
+  const haveT=new Set(curList().filter(w=>w!==sel).map(w=>w.t));
+  let h=`<h3>${g?'Gauge':esc(PARTS[sel.t])}</h3><label>Panel<select id="i-type"><option value="gauge">Gauge (pick any value)</option>${Object.entries(PARTS).filter(([k])=>!haveT.has(k)).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label><label>Label<input id="i-label" maxlength="40" placeholder="${esc(g?f.l:PARTS[sel.t])}"></label>`;
   if(g)h+=`<label>Shows<select id="i-src">${fieldOpts(sel.src)}</select></label>
     <label>Style<select id="i-style">${Object.entries(STYLES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
     ${sel.style==='twin'?`<label>Inner ring shows<select id="i-src2">${fieldOpts(sel.src2||'boost')}</select></label>`:''}${sel.style==='compass'?'<p>The shield compass always draws your four shield faces and hull. The number in the middle is the value picked in Shows.</p>':''}
@@ -1449,7 +1450,12 @@ function renderInsp(){
   val('i-label',sel.label);val('i-x',sel.x);val('i-y',sel.y);val('i-w',sel.w);val('i-h',sel.h);
   val('i-col',sel.colour&&!COLMAP[sel.colour]?'custom':sel.colour||'');val('i-cc',sel.colour&&!COLMAP[sel.colour]?sel.colour:'#5fd8ff');
   if(g){val('i-style',sel.style);val('i-min',sel.min);val('i-max',sel.max);val('i-dir',sel.dir||f.dir||'above');val('i-amber',sel.amber);val('i-red',sel.red);val('i-say',sel.say||'')}
+  val('i-type',g?'gauge':sel.t);
   const on=(id,ev,fn)=>$(id)?.addEventListener(ev,fn);
+  on('i-type','change',e=>{const v=e.target.value;if(v===(g?'gauge':sel.t))return;
+    for(const k of['src','src2','style','min','max','amber','red','dir','say','label'])delete sel[k];
+    if(v==='gauge')Object.assign(sel,{id:newId(),t:'gauge',src:'hull',style:'arc'});else Object.assign(sel,{id:v,t:v});
+    dirtyNow();rebuild();renderInsp();fillEdbar()});
   const setK=(k,v)=>{if(v===undefined||v==='')delete sel[k];else sel[k]=v;dirtyNow();rebuild()};
   on('i-label','input',e=>{setK('label',e.target.value.trim().slice(0,40)||undefined)});
   on('i-src','change',e=>{sel.src=e.target.value;for(const k of['min','max','amber','red','dir'])delete sel[k];dirtyNow();rebuild();renderInsp()});

@@ -9,6 +9,7 @@
 
 ## Fixes
 - The session summary closes when you tap or click it. On the demo feed it closes by itself after 8 seconds.
+- Layout editor: the new **Panel** box at the top of a selected panel swaps it for any other panel or a gauge in the same spot, so you no longer have to remove it and add another.
 - The installer now asks where to put the Voice Copilot when you tick it (defaults to beside Starboard, or its current folder if already installed), instead of always using your user folder.
 
 ## Earlier fixes (1.4.3, 1.4.4)
