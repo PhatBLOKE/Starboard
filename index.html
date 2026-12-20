@@ -957,7 +957,7 @@ const pickVoice=()=>{const vs=synth?.getVoices()||[],P=PERSONAS[VOX.persona]||PE
   voice=(VOX.name&&(vs.find(v=>v.name===VOX.name)||vs.find(v=>v.name.includes(VOX.name))))||vs.find(v=>v.lang===acc&&sx.test(v.name)&&nat(v))||vs.find(v=>v.lang===acc&&sx.test(v.name))
     ||vs.find(v=>/^en/i.test(v.lang)&&sx.test(v.name)&&nat(v))||vs.find(v=>/^en/i.test(v.lang)&&sx.test(v.name))||vs.find(v=>v.lang===acc)||vs.find(v=>/^en/i.test(v.lang))||null};
 let actx=null;
-function tone(urgent){try{actx??=new (window.AudioContext||window.webkitAudioContext)();const t=actx.currentTime;
+function tone(urgent){try{actx??=new (window.AudioContext||window.webkitAudioContext)();actx.resume();clearTimeout(tone.t);tone.t=setTimeout(()=>actx.suspend().catch(()=>{}),1500);const t=actx.currentTime;
   (urgent?[880,660,880,660]:[740,988]).forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;
     const t0=t+i*.13;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.18*clamp(+VOX.volume,0,1),t0+.015);g.gain.linearRampToValueAtTime(0,t0+.11);
     o.connect(g).connect(actx.destination);o.start(t0);o.stop(t0+.12)})}catch{}}
