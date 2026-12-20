@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>starboard</AssemblyName>
     <RootNamespace>SpaceSimPit</RootNamespace>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>

@@ -9,7 +9,7 @@
     <AssemblyName>Starboard</AssemblyName>
     <RootNamespace>SpaceSimPit</RootNamespace>
     <ApplicationIcon>panel.ico</ApplicationIcon>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <Product>Starboard</Product>
     <Description>Starboard: an unofficial telemetry dashboard for Star Citizen</Description>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

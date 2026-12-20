@@ -55,8 +55,8 @@ public sealed class Settings
 static class Program
 {
     const string AppId = "SpaceSimPit.Panel";
-    internal static readonly string[] Styles = ["holo", "crt", "mfd", "glass", "industrial"];
-    internal static readonly string[] StyleNames = ["Holographic", "Amber CRT", "Green MFD", "Glass", "Industrial"];
+    internal static readonly string[] Styles = ["holo", "crt", "mfd", "glass", "industrial", "gantry"];
+    internal static readonly string[] StyleNames = ["Holographic", "Amber CRT", "Green MFD", "Glass", "Industrial", "Gantry (rounded elbows)"];
     internal static readonly string[] Colours = ["", "cyan", "amber", "green", "red", "violet", "white", "orange", "yellow", "blue"];
     internal static readonly string[] Sizes = ["s", "m", "l", "xl", "xxl"];
     internal static readonly string[] SizeNames = ["Small", "Medium", "Large", "Extra large", "Huge"];

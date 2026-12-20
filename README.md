@@ -27,13 +27,13 @@ Starboard shows your ship, your body and your surroundings on a second screen be
 
 **Make it yours**
 - **Layout editor**: drag any panel to move it, or drag its corner to resize it. Everything snaps to a 30 × 24 grid. You can remove what you never look at and add it back later.
-- **Gauges**: add as many as you like. Each one shows any value from the feed (about 45 of them, from G-load and radar altitude to oxygen time, ping or contract time left) in one of five styles: **bar**, **arc dial**, **needle dial**, **LED bar** or **big number**. Bars and LED bars turn vertical when you make them tall and thin.
+- **Gauges**: add as many as you like. Each one shows any value from the feed (about 45 of them, from G-load and radar altitude to oxygen time, ping or contract time left) in one of fourteen styles. Dials: **sweep arc**, **needle tacho**, **half needle**, **segmented ring**, **twin half-moon** (two values in one gauge), **rolling tape** and the **shield compass** (your four shield faces around the ship, hull inside). Bars: **solid**, **LED blocks**, **chevrons**, **big number with a thin line**, **power pips** and **thermometer**, plus a plain **big number**. Bars, LED blocks and chevrons turn vertical when you make them tall and thin.
 - **Your own limits**: set each gauge's scale, its amber and red limits, and whether it warns when the value goes high or low, or never. It can also speak a callout on red, or on amber and red.
 - **Labels and colours** per panel or gauge, overriding the theme.
-- **Every gauge is switchable**: the standard layouts use gauges for G-load, radar altitude, vertical speed, hull, fuel, boost, oxygen, health, hunger, thirst, heart rate, body temperature and radiation, so any of them can be a bar, dial, needle, LED bar or number. The fixed panels (speed dial, shields, power, quantum, vitals and so on) can still be moved, resized or removed.
+- **Every gauge is switchable**: the standard layouts use gauges for G-load, radar altitude, vertical speed, hull, fuel, boost, oxygen, health, hunger, thirst, heart rate, body temperature and radiation, so any of them can take any of the fourteen styles. The fixed panels (speed dial, shields, power, quantum, vitals and so on) can still be moved, resized or removed.
 - **Layouts per activity and per ship**: separate layouts for flight, on foot, EVA and pre-flight. Extra layouts are matched by ship name, so a "Gladius" layout loads when you board a Gladius and the default covers everything else.
 - **Export and import** layouts as a file to back them up or share them.
-- **Five styles**: holographic, amber CRT, green MFD, glass and industrial. Add **nine colours** and **five text sizes**. The two largest sizes make the text bigger without shrinking the gauges.
+- **Six styles**: holographic, amber CRT, green MFD, glass, industrial and **Gantry** (rounded elbows and colour blocks). Add **nine colours** and **five text sizes**. The two largest sizes make the text bigger without shrinking the gauges.
 
 **Alerts you can't miss**
 - A **MASTER WARNING** (red) or **CAUTION** (amber) banner across the top names what's wrong. It flashes when something new happens and shows "+2 more" when there's a queue.
@@ -143,7 +143,7 @@ The voice uses Windows' default audio output, so set your headset as the default
 |---|---|
 | `demo` | Built-in demo feed (a 3-minute loop through pre-flight, take-off, quantum travel, a fight, landing, a walk and an EVA) |
 | `bridge=ws://HOST:PORT/pit` | Live data from a bridge |
-| `style=` | `holo`, `crt`, `mfd`, `glass`, `industrial` |
+| `style=` | `holo`, `crt`, `mfd`, `glass`, `industrial`, `gantry` |
 | `colour=` | `cyan`, `amber`, `green`, `red`, `violet`, `white`, `orange`, `yellow`, `blue` |
 | `size=` | `s`, `m`, `l`, `xl`, `xxl` |
 | `pick` | Show the style picker |

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Starboard</title>
-<meta name="claude:search" content="A full-screen cockpit status panel for a second display in a space game. A flight view shows a speed dial, heading tape, shield faces, weapons, flight-assist tiles, power, fuel, boost, quantum travel and warning lamps; on-foot and EVA views show vitals, oxygen time, environment hazards and the tracked contract. Five selectable styles (holographic, amber CRT, green MFD, glass, industrial), colour choices and text sizes.">
+<meta name="claude:search" content="A full-screen cockpit status panel for a second display in a space game. A flight view shows a speed dial, heading tape, shield faces, weapons, flight-assist tiles, power, fuel, boost, quantum travel and warning lamps; on-foot and EVA views show vitals, oxygen time, environment hazards and the tracked contract. Six selectable styles (holographic, amber CRT, green MFD, glass, industrial, Gantry rounded elbows), colour choices and text sizes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700;800&family=Inter:wght@400;500;700&family=Oxanium:wght@500;700&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
@@ -14,7 +14,7 @@
   Address options (combine with &):
     ?demo                        built-in demo feed
     ?bridge=ws://HOST:PORT/pit   live feed from pit-bridge
-    ?style=holo|crt|mfd|glass|industrial
+    ?style=holo|crt|mfd|glass|industrial|gantry
     ?colour=cyan|amber|green|red|violet|white|orange|yellow|blue   (default: the style's own)
     ?size=s|m|l|xl|xxl           text and gauge size (default m)
     ?pick                        show the style picker (it also shows when the page is framed, e.g. in a preview)
@@ -237,7 +237,7 @@ body.appctl .tbtn:hover,body.appctl .tabs button:hover,body.appctl #dim:hover{co
 body.stale #grid{opacity:.45;filter:saturate(.3)}
 #shade{position:fixed;inset:0;background:#000;pointer-events:none;opacity:0}
 #sample{font-size:.8rem;color:var(--dim);letter-spacing:.08em}
-/* gauges (any feed value; style bar | arc | needle | led | number) */
+/* gauges (any feed value; style bar | arc | needle | tacho | ring | twin | tape | compass | led | chev | slim | pips | thermo | number) */
 .gg{--gc:var(--cy)}
 .gg[data-lv="1"]{--gc:var(--amb)}.gg[data-lv="2"]{--gc:var(--red)}
 .gg .gb{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;justify-content:center;container-type:size}
@@ -270,6 +270,41 @@ body.stale #grid{opacity:.45;filter:saturate(.3)}
 .s-needle .gv{font-size:clamp(1rem,min(22cqh,calc(110cqw/max(var(--nc,3),3))),calc(3.2rem*var(--tb)))}
 .gn{display:flex;align-items:baseline;justify-content:center;gap:.4rem;white-space:nowrap}
 .s-number .gv{font-size:clamp(1.2rem,min(72cqh,calc(170cqw/max(var(--nc,3),2.5))),calc(9rem*var(--tb)))}
+.rs{fill:none;stroke:var(--faint);stroke-width:18}.rs.za{stroke:color-mix(in srgb,var(--amb) 22%,transparent)}.rs.zr{stroke:color-mix(in srgb,var(--red) 26%,transparent)}
+.rs.on{stroke:var(--cy)}.rs.on.za{stroke:var(--amb)}.rs.on.zr{stroke:var(--red)}
+.s-ring .gv{font-size:clamp(1rem,calc(min(100cqw,100cqh)*.8/max(var(--nc,3),2.8)),calc(4.2rem*var(--tb)))}.s-compass .gv{font-size:clamp(.9rem,calc(min(100cqw,100cqh)*.42/max(var(--nc,3),2.8)),calc(2.4rem*var(--tb)))}
+.s-tacho .gc{justify-content:flex-end;padding:0 0 3%}.s-tacho .gv{font-size:clamp(1rem,min(16cqh,calc(90cqw/max(var(--nc,3),3))),calc(2.8rem*var(--tb)))}
+.gtl{font-family:var(--num);font-weight:600;font-size:12px;fill:var(--dim)}
+.s-twin .gc{justify-content:flex-end;padding:0 0 2%}.s-twin .gv{font-size:clamp(1rem,min(30cqh,calc(120cqw/max(var(--nc,3),3))),calc(4rem*var(--tb)))}
+.gv2{font-size:calc(.9rem*var(--t));color:var(--dim);letter-spacing:var(--ls);text-transform:var(--tt);white-space:nowrap}.gv2 b{color:var(--cy2);font-family:var(--num)}
+.s-tape .gb{flex-direction:row;align-items:stretch;gap:.8rem}.s-tape .gr{flex:1;align-self:center}
+.tape{position:relative;flex:none;width:clamp(3rem,42cqw,9rem)}.tape svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+.led.chev{gap:2px}.led.chev i{border:0;border-radius:0;clip-path:polygon(0 0,62% 0,100% 50%,62% 100%,0 100%,38% 50%)}
+.gg.vert .led.chev i{clip-path:polygon(0 100%,0 38%,50% 0,100% 38%,100% 100%,50% 62%)}
+.led.pip{gap:4px}.led.pip i{border-radius:999px}
+.s-slim .gn{justify-content:flex-start}.s-slim .gv{font-size:clamp(1.2rem,min(62cqh,calc(150cqw/max(var(--nc,3),2.5))),calc(7rem*var(--tb)))}
+.s-slim .gbar{height:clamp(3px,5cqh,8px);border:0;margin-top:.35rem}
+.s-thermo .gb{padding-bottom:1.4rem}.s-thermo .gbar{border-radius:999px 999px 0 0}.s-thermo .gbar i{border-radius:inherit}
+.s-thermo .gbar::before{content:"";position:absolute;left:50%;bottom:-1.25rem;width:calc(100% + .9rem);aspect-ratio:1;transform:translateX(-50%);border-radius:50%;background:var(--gc)}
+/* Gantry style: rounded elbows and colour blocks (an original design) */
+body[data-skin=gantry]{--cy:#e8b86a;--bg:#000;--glow:#000;--amb:#ffb43a;--red:#ff5a4e;--cy2:#f3ead8;--dim:#bdb29c;--line:#3a3226;--line2:#6b5e48;--faint:#2e271b;--pan:#000;
+  --font:"Barlow Condensed",ui-sans-serif,sans-serif;--num:"Barlow Condensed",ui-sans-serif,sans-serif;--cut:0;--rad:0;--bw:0px;--scan:0;--ls:.06em;background:#000}
+body[data-skin=gantry]:not([data-colour]) #grid>.p:nth-child(4n+1){--cy:#4fc3b5}body[data-skin=gantry]:not([data-colour]) #grid>.p:nth-child(4n+2){--cy:#8fa6e6}
+body[data-skin=gantry]:not([data-colour]) #grid>.p:nth-child(4n+3){--cy:#c49ad4}body[data-skin=gantry]:not([data-colour]) #grid>.p:nth-child(4n){--cy:#e8b86a}
+body[data-skin=gantry] .p{--faint:color-mix(in srgb,var(--cy) 20%,#000);--line:color-mix(in srgb,var(--cy) 35%,#000);clip-path:none;background:#000;border:0;border-left:1.1rem solid var(--cy);border-top:.55rem solid var(--cy);border-top-left-radius:1.8rem;padding:.55rem .9rem .7rem 1rem}
+body[data-skin=gantry] h2{color:var(--cy);font-weight:700;font-size:calc(1.05rem*var(--t));letter-spacing:.06em}
+body[data-skin=gantry] h2::before{display:none}body[data-skin=gantry] h2 b{color:var(--cy2)}
+body[data-skin=gantry] .num{font-weight:700;color:var(--cy2)}
+body[data-skin=gantry] .tag{border-radius:999px;border-width:2px}body[data-skin=gantry] .tag.on{color:#000}
+body[data-skin=gantry] .bar,body[data-skin=gantry] .gbar{border:0;border-radius:999px}body[data-skin=gantry] .bar{overflow:hidden}
+body[data-skin=gantry] .bar i,body[data-skin=gantry] .gbar i{border-radius:999px}
+body[data-skin=gantry] .led:not(.chev) i{border:0;border-radius:999px}
+body[data-skin=gantry] .gva,body[data-skin=gantry] .gva2{stroke-linecap:round}
+body[data-skin=gantry] .tile,body[data-skin=gantry] .lamp{border:2px solid color-mix(in srgb,var(--cy) 30%,#000);border-radius:1.3rem;color:color-mix(in srgb,var(--cy) 45%,#000)}
+body[data-skin=gantry] .lamp.nom{color:var(--cy)}body[data-skin=gantry] .tile.on{box-shadow:none;background:var(--cy);color:#000}
+body[data-skin=gantry] #top{border:0;border-left:5rem solid #e8b86a;border-bottom:.8rem solid #e8b86a;border-bottom-left-radius:2.6rem;padding:.2rem .6rem .5rem 1rem}
+body[data-skin=gantry] .tabs{border:0;gap:.3rem}body[data-skin=gantry] .tabs button,body[data-skin=gantry] #dim,body[data-skin=gantry] .tbtn{border:0;border-radius:999px;background:#2e271b;color:#f3ead8}
+body[data-skin=gantry] .tabs button[aria-pressed=true]{background:#e8b86a;color:#000;box-shadow:none}
 /* alerts: master warning banner, screen edge, flashing panels */
 .wd.alarm{outline:4px solid var(--red);outline-offset:-4px;animation:alarm 1s steps(2,jump-none) infinite}
 .wd.caution{outline:3px solid var(--amb);outline-offset:-3px}
@@ -444,7 +479,7 @@ body.edit #pick,body.edit #alert,body.edit #edge{display:none!important}
   </div>
 </div>
 <div id="pick" hidden>
-  <label for="ps">Style <select id="ps"><option value="holo">Holographic</option><option value="crt">Amber CRT</option><option value="mfd">Green MFD</option><option value="glass">Glass</option><option value="industrial">Industrial</option></select></label>
+  <label for="ps">Style <select id="ps"><option value="holo">Holographic</option><option value="crt">Amber CRT</option><option value="mfd">Green MFD</option><option value="glass">Glass</option><option value="industrial">Industrial</option><option value="gantry">Gantry (rounded elbows)</option></select></label>
   <label for="pc">Colour <select id="pc"><option value="">Style's own</option><option>cyan</option><option>amber</option><option>green</option><option>red</option><option>violet</option><option>white</option><option>orange</option><option>yellow</option><option>blue</option></select></label>
   <label for="pz">Size <select id="pz"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Extra large</option><option value="xxl">Huge</option></select></label>
   <button id="pcopy" type="button">Copy launcher lines</button>
@@ -521,7 +556,7 @@ const CFG=deep({
 try{const st=JSON.parse(store.get('pd-settings')||'null');if(st&&typeof st==='object')deep(CFG,st)}catch{}
 
 /* ---------- look: style, colour, size (address options win, then the picker's last choice) ---------- */
-const SKINS=['holo','crt','mfd','glass','industrial'],COLS=['cyan','amber','green','red','violet','white','orange','yellow','blue'],SIZES={s:.85,m:1,l:1.15,xl:1.3,xxl:1.5};
+const SKINS=['holo','crt','mfd','glass','industrial','gantry'],COLS=['cyan','amber','green','red','violet','white','orange','yellow','blue'],SIZES={s:.85,m:1,l:1.15,xl:1.3,xxl:1.5};
 const framed=(()=>{try{return window.self!==window.top}catch{return true}})();
 const showPick=q.has('pick')||framed;
 const look={skin:q.get('style')||(showPick&&store.get('pd-style'))||CFG.look.style||'holo',colour:q.get('colour')||q.get('color')||(showPick&&store.get('pd-colour'))||CFG.look.colour||'',size:q.get('size')||(showPick&&store.get('pd-size'))||CFG.look.size||'m'};
@@ -1072,7 +1107,8 @@ const GC=30,GR=24,VIEWS=['flight','foot','eva','pre'];
 const PARTS={speed:'Speed dial',hdg:'Heading tape',shields:'Shields and hull',weapons:'Weapons',power:'Power',fuel:'Fuel and boost',qt:'Quantum drive',
   ifcs:'Flight-assist tiles',ann:'Warning lamps',strip:'Contract strip',perf:'Stream health',vitals:'Vitals',loc:'Location',env:'Environment',
   cpanel:'Contract details',wallet:'Wallet',yship:'Your ship',pfinfo:'Pre-flight status',pflist:'Pre-flight checklist'};
-const STYLES={bar:'Bar',arc:'Arc dial',needle:'Needle dial',led:'LED bar',number:'Big number'};
+const STYLES={arc:'Sweep arc',tacho:'Needle tacho',needle:'Half needle',ring:'Segmented ring',twin:'Twin half-moon (two values)',tape:'Rolling tape',compass:'Shield compass',
+  bar:'Solid bar',led:'LED blocks',chev:'Chevrons',slim:'Big number, thin line',pips:'Power pips',thermo:'Thermometer',number:'Big number'};
 const COLMAP={cyan:'#5fd8ff',amber:'#ffb000',green:'#5dff8a',red:'#ff5a4e',violet:'#b69cff',white:'#e8eef2',orange:'#ff8a3d',yellow:'#ffd23f',blue:'#6ea8ff'};
 const avgSh=s=>{const h=s.ship.shields||{};return['f','a','l','r'].reduce((a,k)=>a+(h[k]??0),0)/4*100};
 const P100=v=>v==null?null:v*100;
@@ -1158,6 +1194,7 @@ function cleanW(w,seen){
     for(const k of['min','max','amber','red']){const v=nOrNull(w[k]);if(v!==undefined)o[k]=v}
     if(['above','below','none'].includes(w.dir))o.dir=w.dir;
     if(['red','amber'].includes(w.say))o.say=w.say;
+    if(FIELDS[w.src2])o.src2=w.src2;
   }
   return o;
 }
@@ -1219,22 +1256,50 @@ function zoneArcs(g,r,sw,a0,span){
   return t}
 function ticks(r0,r1,a0,span,n){let t='';for(let i=0;i<=n;i++){const a=a0+span*i/n,[x0,y0]=P(a,r0),[x1,y1]=P(a,r1);
   t+=`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" style="stroke:var(--cy)" stroke-opacity="${i%5?.35:.8}" stroke-width="${i%5?1:1.6}"/>`}return t}
+function zoneCells(g,N){const pa=g.am!=null?gNorm(g,g.am):null,pr=g.rd!=null?gNorm(g,g.rd):null,out=[];
+  for(let i=0;i<N;i++){const p=(i+.5)/N;let z='';
+    if(!g.mid&&g.dir!=='none'){if(g.dir==='below'){if(pr!=null&&p<=pr)z='zr';else if(pa!=null&&p<=pa)z='za'}else{if(pr!=null&&p>=pr)z='zr';else if(pa!=null&&p>=pa)z='za'}}
+    out.push(z)}return out}
+function niceStep(x){const e=10**Math.floor(Math.log10(x||1)),m=x/e;return(m<1.5?1:m<3.5?2:m<7.5?5:10)*e}
+function tickLbl(v){const a=Math.abs(v);return a>=1e6?+(v/1e6).toFixed(1)+'M':a>=1e4?+(v/1e3).toFixed(0)+'k':a>=1000?+(v/1e3).toFixed(1)+'k':a<10&&a%1?v.toFixed(1):String(Math.round(v))}
 function mkGauge(w){
   const f=FIELDS[w.src],st=w.style,el=document.createElement('div');
   const g={w,f,el,lo:w.min??f.min??0,hi:w.max??f.max??100,am:w.amber!==undefined?w.amber:f.amber,rd:w.red!==undefined?w.red:f.red,dir:w.dir||f.dir||'above',mid:!!f.mid,log:!!f.log,lv:-1,txt:null,fr:null};
   if(g.hi<=g.lo)g.hi=g.lo+1;
-  const vert=(st==='bar'||st==='led')&&w.h>w.w*1.7;
+  const vert=((st==='bar'||st==='led'||st==='chev')&&w.h>w.w*1.7)||st==='pips'||st==='thermo';
+  g.span=st==='tacho'?240:180;
   el.className='p gg s-'+st+(g.mid?' mid':'')+(vert?' vert':'');el.dataset.w='gauge';
   const rd='<div class="gr"><span class="num gv">—</span><span class="unit gu"></span></div>';
   let body='';
-  if(st==='bar'){const tk=g.mid||g.dir==='none'?'':[[g.am,'ta'],[g.rd,'tr']].filter(([v])=>v!=null).map(([v,c])=>`<s class="${c}" style="--p:${gNorm(g,v).toFixed(3)}"></s>`).join('');
+  if(st==='bar'||st==='thermo'){const tk=g.mid||g.dir==='none'?'':[[g.am,'ta'],[g.rd,'tr']].filter(([v])=>v!=null).map(([v,c])=>`<s class="${c}" style="--p:${gNorm(g,v).toFixed(3)}"></s>`).join('');
     body=rd+`<div class="gbar"><i></i>${tk}</div>`}
-  else if(st==='led'){const N=clamp(Math.round(Math.max(w.w*1.4,w.h*2.2)),10,30);let t='';
-    const pa=g.am!=null?gNorm(g,g.am):null,pr=g.rd!=null?gNorm(g,g.rd):null;
-    for(let i=0;i<N;i++){const p=(i+.5)/N;let z='';
-      if(!g.mid&&g.dir!=='none'){if(g.dir==='below'){if(pr!=null&&p<=pr)z='zr';else if(pa!=null&&p<=pa)z='za'}else{if(pr!=null&&p>=pr)z='zr';else if(pa!=null&&p>=pa)z='za'}}
-      t+=`<i class="${z}"></i>`}
-    body=rd+`<div class="led">${t}</div>`}
+  else if(st==='led'||st==='chev'||st==='pips'){const N=st==='pips'?10:st==='chev'?clamp(Math.round(Math.max(w.w*1.1,w.h*1.6)),8,20):clamp(Math.round(Math.max(w.w*1.4,w.h*2.2)),10,30);
+    body=rd+`<div class="led${st==='chev'?' chev':st==='pips'?' pip':''}">${zoneCells(g,N).map(z=>`<i class="${z}"></i>`).join('')}</div>`}
+  else if(st==='ring'){const N=30;let t='';zoneCells(g,N).forEach((z,i)=>{t+=`<path class="rs ${z}" d="${arc(80,135+270*i/N+1.5,135+270*(i+1)/N-1.5)}"/>`});
+    body=`<div class="gsv"><svg viewBox="0 0 200 200" aria-hidden="true">${t}</svg></div><div class="gc"><span class="num gv">—</span><span class="unit gu"></span></div>`}
+  else if(st==='tacho'){let lb='';for(let i=0;i<=4;i++){const[x,y]=P(150+60*i,94);lb+=`<text class="gtl" x="${x.toFixed(1)}" y="${(y+4).toFixed(1)}" text-anchor="middle">${tickLbl(g.lo+(g.hi-g.lo)*i/4)}</text>`}
+    const[nx,ny]=P(150,74);
+    body=`<div class="gsv"><svg viewBox="0 0 200 200" aria-hidden="true">${zoneArcs(g,84,5,150,240)}${ticks(70,80,150,240,20)}${lb}
+      <g class="gnd" transform="rotate(0 100 100)"><line x1="${P(330,16)[0].toFixed(1)}" y1="${P(330,16)[1].toFixed(1)}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" style="stroke:var(--gc)" stroke-width="4" stroke-linecap="round"/></g><circle cx="100" cy="100" r="8" style="fill:var(--cy2)"/></svg></div>
+      <div class="gc"><span class="num gv">—</span><span class="unit gu"></span></div>`}
+  else if(st==='twin'){const f2=FIELDS[w.src2]||FIELDS.boost;
+    Object.assign(g,{f2,lo2:f2.min??0,hi2:f2.max??100});
+    body=`<div class="gsv"><svg viewBox="0 0 200 110" aria-hidden="true"><path d="${arc(86,180,360)}" fill="none" style="stroke:var(--faint)" stroke-width="14"/><path d="${arc(64,180,360)}" fill="none" style="stroke:var(--faint)" stroke-width="14"/>
+      <path class="gva" d="${arc(86,180,360)}" pathLength="100" stroke-dasharray="0 100" fill="none" style="stroke:var(--gc)" stroke-width="14"/><path class="gva2" d="${arc(64,180,360)}" pathLength="100" stroke-dasharray="0 100" fill="none" style="stroke:var(--amb)" stroke-width="14"/></svg></div>
+      <div class="gc"><div class="gr"><span class="num gv">—</span><span class="unit gu"></span></div><div class="gv2"><span class="g2l"></span> <b class="g2v">—</b></div></div>`}
+  else if(st==='tape'){const V=(g.hi-g.lo)/4,stp=niceStep(V/4),k=200/V;let t='';
+    for(let v=Math.ceil(g.lo/stp)*stp;v<=g.hi+1e-9;v+=stp){const y=100-(v-g.lo)*k;t+=`<line x1="58" x2="96" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" style="stroke:var(--cy)" stroke-width="2"/><text class="gtl" x="52" y="${(y+4).toFixed(1)}" text-anchor="end" style="font-size:15px">${tickLbl(v)}</text>`;
+      const y2=y-stp*k/2;t+=`<line x1="78" x2="96" y1="${y2.toFixed(1)}" y2="${y2.toFixed(1)}" style="stroke:var(--cy)" stroke-opacity=".45" stroke-width="1.5"/>`}
+    g.tk=k;body=`<div class="tape"><svg viewBox="0 0 110 200" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="110" height="200" style="fill:var(--faint)"/><g class="gtp">${t}</g>
+      <path d="M100 100 L110 90 V110 Z" style="fill:var(--gc)"/><line x1="0" x2="110" y1="100" y2="100" style="stroke:var(--gc)" stroke-width="2.5"/></svg></div>`+rd}
+  else if(st==='compass'){const F=[['f',270,'F'],['r',0,'R'],['a',90,'B'],['l',180,'L']];let t='';
+    for(const[k,a,l]of F){t+=`<path d="${arc(84,a-38,a+38)}" fill="none" style="stroke:var(--faint)" stroke-width="13"/><path class="cf" data-k="${k}" d="${arc(84,a-38,a+38)}" pathLength="100" stroke-dasharray="0 100" fill="none" style="stroke:var(--cy)" stroke-width="13"/>`;
+      const[x,y]=P(a,104);t+=`<text class="gtl" x="${x.toFixed(1)}" y="${(y+4).toFixed(1)}" text-anchor="middle">${l}</text>`}
+    body=`<div class="gsv"><svg viewBox="-14 -14 228 228" aria-hidden="true">${t}<circle cx="100" cy="100" r="60" fill="none" style="stroke:var(--faint)" stroke-width="5"/><circle class="chl" cx="100" cy="100" r="60" fill="none" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 100 100)" style="stroke:var(--amb)" stroke-width="5"/>
+      <path d="M100 64 L114 96 L100 89 L86 96 Z" fill="none" style="stroke:var(--cy2)" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
+      <div class="gc" style="padding-top:20%"><span class="num gv">—</span><span class="unit gu"></span></div>`}
+  else if(st==='slim'){const tk=g.mid||g.dir==='none'?'':[[g.am,'ta'],[g.rd,'tr']].filter(([v])=>v!=null).map(([v,c])=>`<s class="${c}" style="--p:${gNorm(g,v).toFixed(3)}"></s>`).join('');
+    body=`<div class="gn"><span class="num gv">—</span><span class="unit gu"></span></div><div class="gbar"><i></i>${tk}</div>`}
   else if(st==='arc'){
     body=`<div class="gsv"><svg viewBox="0 0 200 200" aria-hidden="true"><path d="${arc(78,135,405)}" fill="none" style="stroke:var(--faint)" stroke-width="16"/>${zoneArcs(g,96,5,135,270)}${ticks(60,66,135,270,10)}
       <path class="gva" d="${g.mid?'':arc(78,135,405)}" ${g.mid?'':'pathLength="100" stroke-dasharray="0 100"'} fill="none" style="stroke:var(--gc)" stroke-width="16"/>${g.mid?`<line x1="100" y1="12" x2="100" y2="30" style="stroke:var(--cy2)" stroke-width="1.5"/>`:''}</svg></div>
@@ -1245,7 +1310,8 @@ function mkGauge(w){
   else body=`<div class="gn"><span class="num gv">—</span><span class="unit gu"></span></div>`;
   el.innerHTML=`<h2><span class="gl"></span><b class="gs"></b></h2><div class="gb">${body}</div><div class="sub gsub"></div>`;
   el.querySelector('.gl').textContent=w.label||f.l;el.querySelector('.gu').textContent=f.u||'';
-  Object.assign(g,{v:el.querySelector('.gv'),s:el.querySelector('.gs'),sub:el.querySelector('.gsub'),bar:el.querySelector('.gbar i'),leds:[...el.querySelectorAll('.led i')],arc:el.querySelector('.gva'),ndl:el.querySelector('.gnd')});
+  Object.assign(g,{v:el.querySelector('.gv'),s:el.querySelector('.gs'),sub:el.querySelector('.gsub'),bar:el.querySelector('.gbar i'),leds:[...el.querySelectorAll('.led i,.rs')],arc:el.querySelector('.gva'),ndl:el.querySelector('.gnd'),arc2:el.querySelector('.gva2'),g2v:el.querySelector('.g2v'),tp:el.querySelector('.gtp'),cf:[...el.querySelectorAll('.cf')],chl:el.querySelector('.chl')});
+  if(g.f2)el.querySelector('.g2l').textContent=g.f2.l;
   el._g=g;return el}
 function upGauges(){
   for(const g of GA){
@@ -1262,7 +1328,13 @@ function upGauges(){
         const on=g.mid?(fr>=0?p>=.5&&p<=.5+fr/2:p<=.5&&p>=.5+fr/2):i<lit;if(e._on!==on){e._on=on;e.classList.toggle('on',on)}})}
       if(g.arc){if(g.mid){const b=270+135*fr;g.arc.setAttribute('d',Math.abs(fr)<.004?'':arc(78,Math.min(270,b),Math.max(270,b)))}
         else g.arc.setAttribute('stroke-dasharray',`${(fr*100).toFixed(1)} 100`)}
-      if(g.ndl)g.ndl.setAttribute('transform',`rotate(${(g.mid?90+fr*90:fr*180).toFixed(1)} 100 100)`)}
+      if(g.ndl)g.ndl.setAttribute('transform',`rotate(${(g.mid?g.span/2+fr*g.span/2:fr*g.span).toFixed(1)} 100 100)`)
+      if(g.tp){const vv=v==null?g.lo:clamp(v,g.lo,g.hi);g.tp.setAttribute('transform',`translate(0 ${((vv-g.lo)*g.tk).toFixed(1)})`)}}
+    if(g.f2){const r2=g.f2.get(S),v2=r2==null||isNaN(r2)?null:+r2,p2=v2==null?0:clamp((v2-g.lo2)/((g.hi2-g.lo2)||1),0,1);
+      g.arc2.setAttribute('stroke-dasharray',`${(p2*100).toFixed(1)} 100`);const t2=v2==null?'—':(g.f2.d?v2.toFixed(g.f2.d):f0(v2))+(g.f2.u==='%'?'%':'');if(g.g2v.textContent!==t2)g.g2v.textContent=t2}
+    if(g.cf.length){const sh=S.ship.shields||{};for(const e of g.cf){const x=sh[e.dataset.k],p=x==null?0:clamp(x,0,1);
+        e.setAttribute('stroke-dasharray',`${(p*100).toFixed(1)} 100`);e.style.stroke=p<.25?'var(--red)':p<.6?'var(--amb)':'var(--cy)'}
+      g.chl.setAttribute('stroke-dasharray',`${(clamp(S.ship.hull??0,0,1)*100).toFixed(1)} 100`)}
     const st=g.f.sub?g.f.sub(S):'';if(g.sub.textContent!==st)g.sub.textContent=st;
     if(g.w.say&&!edit&&!replay){const want=g.w.say==='amber'?1:2;
       if(edge('g:'+g.w.id,lv>=want,lv<want))say('gauge',g.dir==='below'?'glow':'ghigh',{label:g.w.label||g.f.l},20000)}
@@ -1359,6 +1431,7 @@ function renderInsp(){
   let h=`<h3>${g?'Gauge':esc(PARTS[sel.t])}</h3><label>Label<input id="i-label" maxlength="40" placeholder="${esc(g?f.l:PARTS[sel.t])}"></label>`;
   if(g)h+=`<label>Shows<select id="i-src">${fieldOpts(sel.src)}</select></label>
     <label>Style<select id="i-style">${Object.entries(STYLES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
+    ${sel.style==='twin'?`<label>Inner ring shows<select id="i-src2">${fieldOpts(sel.src2||'boost')}</select></label>`:''}${sel.style==='compass'?'<p>The shield compass always draws your four shield faces and hull. The number in the middle is the value picked in Shows.</p>':''}
     <div class="two"><label>Scale from<input id="i-min" type="number" step="any" placeholder="${f.min??0}"></label><label>Scale to<input id="i-max" type="number" step="any" placeholder="${f.max}"></label></div>
     <label>Warn when the value is<select id="i-dir"><option value="above">At or above the limits</option><option value="below">At or below the limits</option><option value="none">Never warn</option></select></label>
     <div class="two"><label>Amber at<input id="i-amber" type="number" step="any" placeholder="${ph(f.amber)}"></label><label>Red at<input id="i-red" type="number" step="any" placeholder="${ph(f.red)}"></label></div>
@@ -1376,7 +1449,8 @@ function renderInsp(){
   const setK=(k,v)=>{if(v===undefined||v==='')delete sel[k];else sel[k]=v;dirtyNow();rebuild()};
   on('i-label','input',e=>{setK('label',e.target.value.trim().slice(0,40)||undefined)});
   on('i-src','change',e=>{sel.src=e.target.value;for(const k of['min','max','amber','red','dir'])delete sel[k];dirtyNow();rebuild();renderInsp()});
-  on('i-style','change',e=>setK('style',e.target.value));
+  on('i-style','change',e=>{setK('style',e.target.value);renderInsp()});
+  on('i-src2','change',e=>setK('src2',e.target.value));
   for(const k of['min','max','amber','red'])on('i-'+k,'change',e=>setK(k,nOrNull(e.target.value)));
   on('i-dir','change',e=>setK('dir',e.target.value===(f?.dir||'above')?undefined:e.target.value));
   on('i-say','change',e=>setK('say',e.target.value||undefined));
@@ -1463,7 +1537,7 @@ function renderSetup(){
   const inp=(id,l,v,ph='',type='text')=>`<label>${l}<input id="${id}" type="${type}" value="${esc(v??'')}" placeholder="${esc(ph)}"></label>`;
   const on=(id,ev,fn)=>$(id)?.addEventListener(ev,fn);
   if(stSec==='look'){
-    B.innerHTML=sel('s-style','Style',[['holo','Holographic'],['crt','Amber CRT'],['mfd','Green MFD'],['glass','Glass'],['industrial','Industrial']],look.skin)
+    B.innerHTML=sel('s-style','Style',[['holo','Holographic'],['crt','Amber CRT'],['mfd','Green MFD'],['glass','Glass'],['industrial','Industrial'],['gantry','Gantry (rounded elbows)']],look.skin)
       +sel('s-col','Colour',[['',"Style's own"],...COLS.map(c=>[c,c[0].toUpperCase()+c.slice(1)])],look.colour)
       +sel('s-size','Text size',[['s','Small'],['m','Medium'],['l','Large'],['xl','Extra large'],['xxl','Huge']],look.size)
       +'<p>The panel behind this box changes as you pick.</p>';

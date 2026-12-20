@@ -2,7 +2,7 @@
 // Copy this file to config.js (same folder as index.html) and change what you need.
 // Anything you leave out keeps its default. Address options (?style=, ?size= ...) still win over the look set here.
 window.PIT_CONFIG = {
-  // Default look: style holo | crt | mfd | glass | industrial; colour '' (style's own) or cyan, amber, green,
+  // Default look: style holo | crt | mfd | glass | industrial | gantry; colour '' (style's own) or cyan, amber, green,
   // red, violet, white, orange, yellow, blue; size s | m | l | xl | xxl
   look: { style: 'holo', colour: '', size: 'm' },
 
