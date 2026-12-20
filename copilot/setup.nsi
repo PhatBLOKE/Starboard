@@ -62,8 +62,26 @@ VIAddVersionKey "LegalCopyright" "MIT licence. Unofficial fan project, not made 
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+!macro CloseCopilot
+  ; close the running copilot (and anything it started) and wait until it has really gone, so files aren't locked
+  nsExec::Exec 'taskkill /IM "${EXE}" /T /F'
+  StrCpy $R9 0
+  ${Do}
+    nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq ${EXE}" /NH | find /I "${EXE}"'
+    Pop $R8
+    Pop $R7
+    ${If} $R8 != 0
+      ${Break}
+    ${EndIf}
+    nsExec::Exec 'taskkill /IM "${EXE}" /T /F'
+    Sleep 250
+    IntOp $R9 $R9 + 1
+  ${LoopUntil} $R9 >= 40
+  Sleep 300
+!macroend
+
 Function .onInit
-  nsExec::Exec 'taskkill /IM "${EXE}" /F'
+  !insertmacro CloseCopilot
 FunctionEnd
 
 Section "SC Voice Copilot (required)" SecMain
@@ -109,7 +127,7 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
-  nsExec::Exec 'taskkill /IM "${EXE}" /F'
+  !insertmacro CloseCopilot
   RMDir /r "$INSTDIR"
   RMDir /r "$SMPROGRAMS\${APP}"
   Delete "$DESKTOP\${APP}.lnk"
