@@ -759,10 +759,11 @@ const tabs={auto:$('v-auto'),flight:$('v-flight'),foot:$('v-foot'),eva:$('v-eva'
 viewMode=roV?'auto':(store.get('pd-view')||'auto');
 for(const[k,el]of Object.entries(tabs))el.addEventListener('click',()=>{viewMode=k;store.set('pd-view',k);render()});
 let bridgeDim=null;
-const DIMS=[100,70,45,25];let dimI=roV?0:+(store.get('pd-dim')||0)%DIMS.length;
+const DIMS=[200,170,140,120,100,70,45,25];let dimI=roV?0:+(store.get('pd-dim')||0)%DIMS.length;
 function dimClock(){const d=CFG.dim;if(!d||!d.from||!d.to)return 100;const m=t=>{const[h,mm]=String(t).split(':').map(Number);return h*60+(mm||0)};
   const n=new Date(),c=n.getHours()*60+n.getMinutes(),a=m(d.from),b=m(d.to),inW=a<b?c>=a&&c<b:c>=a||c<b;return inW?clamp(+d.level||100,5,100):100}
-const applyDim=()=>{const lv=Math.min(bridgeDim??dimClock(),roV?100:DIMS[dimI]);const o=((1-lv/100)*.85).toFixed(3);if($('shade').style.opacity!==o)$('shade').style.opacity=o;$('dim').textContent='Dim '+DIMS[dimI]};
+const applyDim=()=>{const c=bridgeDim??dimClock();let lv=roV?100:DIMS[dimI];if(c<100)lv=Math.min(lv,c);const o=(Math.max(0,1-lv/100)*.85).toFixed(3);if($('shade').style.opacity!==o)$('shade').style.opacity=o;
+  const f=lv>100?`brightness(${(lv/100).toFixed(2)})`:'';if(document.documentElement.style.filter!==f)document.documentElement.style.filter=f;const dt='Bright '+DIMS[dimI]+'%';if($('dim').textContent!==dt)$('dim').textContent=dt};
 $('dim').addEventListener('click',()=>{dimI=(dimI+1)%DIMS.length;store.set('pd-dim',dimI);applyDim()});
 applyDim();
 
