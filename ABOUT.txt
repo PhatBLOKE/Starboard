@@ -1,0 +1,27 @@
+Starboard - what it does, before you install
+(Unofficial fan-made tool. Not made, endorsed or supported by Cloud Imperium Games or Roberts Space Industries.)
+
+WHAT IT DOES
+- Shows a Star Citizen status panel (speed, shields, power, fuel, quantum, vitals, contract and so on) full screen on a second monitor, without taking focus from the game.
+- Reads the game's own local Game Telemetry service (Star Citizen 5.0 and later) on this PC, at 127.0.0.1 port 2942. To work, Game Telemetry must be on in the game (Options > Comms).
+- When YOU press a button or tap a gauge, it sends that one documented game action (for example landing gear or flight assist toggles). Buttons need server.game.telemetry.trigger.actions.enabled = 1 in user.cfg. It never presses anything by itself: the display updating never triggers a game action.
+- Optional "Keys for taps": for shield faces and power balance, which the game's action list does not cover, a tap presses the key binding you chose, once, only while Star Citizen is the window in front.
+- Optional tablet or phone mode (off unless you turn it on): serves the panel on your home network on port 8790, protected by a 6-digit code.
+
+LIMITATIONS
+- No target, cargo or salvage data: the game does not provide it.
+- The game may change or retire telemetry fields; parts of the panel may then show nothing until updated.
+- Needs the Microsoft WebView2 Runtime, the web engine it draws with. It is part of Windows 11 and up-to-date Windows 10. If it is missing, this installer downloads it from Microsoft and installs it for you (needs internet). Without internet, get the "Evergreen Bootstrapper" from https://developer.microsoft.com/microsoft-edge/webview2/ and run it.
+
+HOW IT USES DATA
+- Telemetry stays on this PC, and on a tablet or phone on your own network only if you turn that on and enter the code there. Nothing is sent to the internet, and nothing is collected by the author.
+- The telemetry passphrase is read from your game profile (attributes.xml) or typed in Setup; a typed one is stored encrypted for your Windows user. It is never logged or sent anywhere except to the game on this PC.
+- Settings, layouts and optional flight recordings are kept in %LOCALAPPDATA%\SpaceSimPit. The uninstaller removes the program; delete that folder to remove your data too.
+- Optional lighting (WLED/Hue) talks only to the addresses you enter.
+
+SUPPORT AND PRIVACY CONTACT
+- Use the Issues page of the project's GitHub repository (see README.md).
+
+LICENCES
+- Starboard: MIT licence (LICENSE).
+- Uses CIG's Game Telemetry API definitions (api.proto, types.proto), unchanged, compiled into the program, under the Star Citizen Developer Terms and Licence: see LICENSE-RSI.txt. Star Citizen is a trademark of Cloud Imperium Rights LLC.

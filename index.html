@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starboard</title>
+<meta name="claude:search" content="A full-screen cockpit status panel for a second display in a space game. A flight view shows a speed dial, heading tape, shield faces, weapons, flight-assist tiles, power, fuel, boost, quantum travel and warning lamps; on-foot and EVA views show vitals, oxygen time, environment hazards and the tracked contract. Five selectable styles (holographic, amber CRT, green MFD, glass, industrial), colour choices and text sizes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700;800&family=Inter:wght@400;500;700&family=Oxanium:wght@500;700&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<!--
+  Starboard, an unofficial fan tool (built for an XP-Pen Artist Pro 16, 2560x1600; scales to any screen). Status only by default.
+
+  Address options (combine with &):
+    ?demo                        built-in demo feed
+    ?bridge=ws://HOST:PORT/pit   live feed from pit-bridge
+    ?style=holo|crt|mfd|glass|industrial
+    ?colour=cyan|amber|green|red|violet|white|orange|yellow|blue   (default: the style's own)
+    ?size=s|m|l|xl|xxl           text and gauge size (default m)
+    ?pick                        show the style picker (it also shows when the page is framed, e.g. in a preview)
+    ?buttons                     hold-to-fire button row, view tabs and dim (off by default)
+    ?replay  or  ?replay=<id>    replay a recorded session (needs the same browser profile as the panel)
+    ?record                      also record the demo feed (normally only live sessions are recorded)
+    ?setup                       Setup screen: look, screen and data (in the app), voice, alerts, lights, dimming, recorder
+    ?edit                        layout editor: move, resize, add and remove panels and gauges; layouts per ship and activity
+    no feed option               served over http from a LAN host -> ws://<same host>/pit, otherwise demo
+
+  Bridge -> page   {"type":"state","data":{...partial state, deep-merged into S below...}}
+                   {"type":"status","status":"waiting for game"|"connected"|"live"|"incompatible build"}
+                   {"type":"dim","level":45}   (5..100, or null to go back to the clock; e.g. from an A7 key)
+  Page -> bridge   {"type":"action","action":"<name>"}   {"type":"rig","cmd":"haptics_mute"}
+
+  Settings for voice, lights, dimming, recording and the default look live in config.js (copy config.example.js).
+
+  How pit-bridge fills S from the game's telemetry (names from CIG's StarDeck field catalogue, Dec 2026):
+    game.regime     atmo | space | onfoot | eva | unknown. actor.state.locomotion: ON_FOOT -> onfoot, EVA -> eva,
+                    SEATED -> atmo when flight.instruments.altitude is present (or a ground vehicle), else space
+    player.role     pilot | gunner | crew (actor.state.crew_role)
+    ratios          0..1 (vitals arrive as Gauge {current,max}: send current/max)
+    ship.ann.*      off | nominal | minor | minor_flash | major | major_flash (vehicle.state.annunciators.*)
+    ship.landed / ship.doorsLocked   is_landed / doors_lock
+    ship.power.*    true/false per system: Plant, Eng, Shld, Emit, Wpn, Cool, Life, Grav, Sens (vehicle.state.power.*)
+    qt.state        off | idle | aligning | traveling | cooldown; qt.dist in metres
+    contract.expires  UTC epoch ms (ContractDetails timeout); done/total = objectives_completed/total
+    env.pressure    hPa (atmospheres x 1013.25); env.radiation = ambient_radiation_rate
+  There is no target, cargo or salvage data in the feed.
+-->
+<style>
+:root{color-scheme:dark;--k:1;--t:1;--tb:calc(1 + (var(--t) - 1)*.5);
+  --cy:#5fd8ff;--bg:#020b11;--glow:#0b2a3a;--amb:#ffb43a;--red:#ff4f4f;--redink:#fff;
+  --cy2:color-mix(in srgb,var(--cy) 32%,#fff);--dim:color-mix(in srgb,var(--cy) 40%,#7d8b91);
+  --line:color-mix(in srgb,var(--cy) 32%,transparent);--line2:color-mix(in srgb,var(--cy) 60%,transparent);--faint:color-mix(in srgb,var(--cy) 12%,transparent);
+  --pan:linear-gradient(180deg,color-mix(in srgb,var(--cy) 14%,#06202d 60%),color-mix(in srgb,var(--bg) 70%,#04161f));
+  --font:"Rajdhani",ui-sans-serif,system-ui,sans-serif;--num:"Oxanium","Rajdhani",ui-sans-serif,sans-serif;
+  --cut:1rem;--rad:0;--bw:1px;--tt:uppercase;--ls:.12em;--scan:.035;--shadow:none}
+/* styles */
+body[data-skin=crt]{--cy:#ffb000;--bg:#0a0500;--glow:#2a1600;--amb:#ff6a2a;--font:"VT323",ui-monospace,monospace;--num:"VT323",ui-monospace,monospace;--cut:0;--scan:.09;--shadow:0 0 .35rem color-mix(in srgb,var(--cy) 55%,transparent);
+  --pan:color-mix(in srgb,var(--cy) 6%,var(--bg))}
+body[data-skin=mfd]{--cy:#5dff8a;--bg:#030603;--glow:#0b1a0e;--font:"Share Tech Mono",ui-monospace,monospace;--num:"Share Tech Mono",ui-monospace,monospace;--cut:0;--rad:.7rem;--bw:3px;--scan:0;
+  --line:#2b322d;--line2:#4a544d;--pan:linear-gradient(180deg,#0a100b,#050905)}
+body[data-skin=glass]{--cy:#9cc8ff;--bg:#0c1118;--glow:#1d2a40;--font:"Inter",ui-sans-serif,system-ui,sans-serif;--num:"Inter",ui-sans-serif,system-ui,sans-serif;--cut:0;--rad:1.1rem;--tt:none;--ls:0;--scan:0;
+  --line:rgba(255,255,255,.1);--line2:rgba(255,255,255,.2);--pan:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.025))}
+body[data-skin=industrial]{--cy:#ffd23f;--bg:#111111;--glow:#1c1c1c;--amb:#ff7a1a;--font:"Barlow Condensed",ui-sans-serif,sans-serif;--num:"Barlow Condensed",ui-sans-serif,sans-serif;--cut:0;--bw:2px;--scan:0;
+  --line:#3a3a3a;--line2:#5a5a5a;--pan:#191919}
+/* colours */
+body[data-colour=cyan]{--cy:#5fd8ff}body[data-colour=amber]{--cy:#ffb000;--amb:#ff6a2a}body[data-colour=green]{--cy:#5dff8a}
+body[data-colour=red]{--cy:#ff5a4e;--red:#fff2ee;--redink:#300;--amb:#ffc04a}body[data-colour=violet]{--cy:#b69cff}body[data-colour=white]{--cy:#e8eef2}
+body[data-colour=orange]{--cy:#ff8a3d;--amb:#ffd23f}body[data-colour=yellow]{--cy:#ffd23f;--amb:#ff7a1a}body[data-colour=blue]{--cy:#6ea8ff}
+*{box-sizing:border-box;min-width:0}
+html{height:100%;font-size:clamp(12px,calc(min(1.04vw,1.72vh)*var(--k)),44px)}
+body{height:100%;margin:0;background:radial-gradient(ellipse at 50% 35%,var(--glow) 0,var(--bg) 70%) fixed,var(--bg);color:var(--cy2);font:500 1rem/1.25 var(--font);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;text-shadow:var(--shadow)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--cy) calc(var(--scan)*100%),transparent) 0 1px,transparent 1px 4px)}
+#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:.6rem;padding:.8rem 1rem}
+h2{margin:0 0 .5rem;font:600 calc(.78rem*var(--t))/1 var(--font);letter-spacing:.14em;text-transform:var(--tt);color:var(--dim);display:flex;gap:.5rem;align-items:center}
+h2::before{content:"";width:.9rem;height:2px;background:var(--cy)}
+h2 b{margin-left:auto;color:var(--cy);font-weight:600}
+.p{position:relative;background:var(--pan);border:var(--bw) solid var(--line);border-radius:var(--rad);clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,var(--cut) 100%,0 calc(100% - var(--cut)));padding:.7rem .9rem;display:flex;flex-direction:column}
+.num{font-family:var(--num);font-weight:700;color:var(--cy2);font-variant-numeric:tabular-nums}
+.lbl{font-size:calc(.78rem*var(--t));letter-spacing:var(--ls);text-transform:var(--tt);color:var(--dim)}
+.sub{font-size:calc(.95rem*var(--t));color:var(--dim);margin-top:.2rem}
+svg{display:block;overflow:visible}
+.big{font-size:calc(2.2rem*var(--tb));line-height:1}
+.unit{font-size:calc(.85rem*var(--t));color:var(--dim);margin-left:.25rem;font-family:var(--font);font-weight:600}
+.bar{position:relative;height:.7rem;background:var(--faint);border:1px solid var(--line);border-radius:calc(var(--rad)/3);overflow:hidden;margin-top:.45rem}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--cy);transition:width .2s}
+.bar.amb i{background:var(--amb)}.bar.red i{background:var(--red)}
+.tag{font:600 calc(.8rem*var(--t))/1 var(--font);letter-spacing:var(--ls);text-transform:var(--tt);padding:.35rem .6rem;border:1px solid var(--line);border-radius:calc(var(--rad)/2);color:var(--dim);white-space:nowrap}
+.tag.on{color:var(--bg);background:var(--cy);border-color:var(--cy);text-shadow:none}
+.tag.amb{color:#1b0f00;background:var(--amb);border-color:var(--amb);text-shadow:none}
+.tag.red{color:var(--redink);background:var(--red);border-color:var(--red);text-shadow:none}
+.amb-t{color:var(--amb)!important}.red-t{color:var(--red)!important}
+/* style details */
+body[data-skin=mfd] .p{box-shadow:inset 0 0 0 1px #000,0 0 0 1px #000}
+body[data-skin=mfd] h2{color:var(--bg);background:var(--cy);align-self:flex-start;padding:.25rem .5rem;text-shadow:none}
+body[data-skin=mfd] h2::before{display:none}body[data-skin=mfd] h2 b{color:var(--bg);margin-left:1rem}
+body[data-skin=glass] h2{font-weight:500;font-size:.85rem;letter-spacing:0;text-transform:none}
+body[data-skin=glass] h2::before{width:.45rem;height:.45rem;border-radius:50%}
+body[data-skin=glass] .num{font-weight:500;letter-spacing:-.02em}
+body[data-skin=industrial] #top{border-bottom:.5rem solid transparent;border-image:repeating-linear-gradient(-45deg,var(--cy) 0 .7rem,#111 .7rem 1.4rem) 8}
+body[data-skin=industrial] h2{font-weight:800;font-size:.95rem;color:var(--cy2)}
+body[data-skin=industrial] h2::before{width:.5rem;height:1rem}
+body[data-skin=industrial] .num{font-weight:800}
+body[data-skin=industrial] .p{border-left:.45rem solid var(--cy)}
+body[data-skin=crt] .num{font-weight:400}
+body[data-skin=crt] .big{font-size:2.6rem}
+/* top bar */
+#top{display:flex;align-items:center;gap:1rem;padding:.2rem .3rem;border-bottom:1px solid var(--line)}
+#loc{font-size:calc(1.35rem*var(--t));font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#topr{margin-left:auto;display:flex;align-items:center;gap:.6rem}
+#clock{font-size:1.3rem}
+.tabs{display:flex;border:1px solid var(--line)}
+.tabs button,#dim{font:600 .85rem/1 var(--font);letter-spacing:.1em;text-transform:var(--tt);color:var(--dim);background:transparent;border:0;padding:0 1rem;min-height:2.6rem;min-width:44px;cursor:pointer;touch-action:none}
+.tabs button[aria-pressed=true]{background:var(--faint);color:var(--cy);box-shadow:inset 0 -2px var(--cy)}
+#dim{border:1px solid var(--line)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--cy2);outline-offset:2px}
+/* widget grid: 30 columns x 24 rows; where each panel sits comes from the layout (editor: ?edit) */
+[hidden]{display:none!important}
+#grid{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));grid-template-rows:repeat(24,minmax(0,1fr));gap:.4rem .5rem;min-height:0;position:relative}
+#parts{display:none}
+.wd{position:relative;min-height:0;min-width:0;overflow:hidden}
+#spd,#ship{flex:1;position:relative;min-height:0}
+#spd svg,#ship svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:var(--num)}
+.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
+.vs{position:relative;height:.7rem;background:var(--faint);border:1px solid var(--line);margin-top:.45rem}
+.vs i{position:absolute;top:0;bottom:0;background:var(--cy)}
+.vs::after{content:"";position:absolute;left:50%;top:-.25rem;bottom:-.25rem;width:1px;background:var(--cy2)}
+#hdg svg{width:100%;height:3.2rem}
+.face{fill:none;stroke-width:13;transition:stroke .15s}
+.face.hit{stroke:#fff!important}
+#hw{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,.8fr));gap:1rem;align-items:end}
+#hw>h2,#hw .tags{grid-column:1/-1;display:flex;gap:.5rem;flex-wrap:wrap}
+#wpre{font-size:calc(1.5rem*var(--t));line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pwrgrid{display:flex;gap:.4rem;justify-content:space-between;align-items:flex-end}
+.pw{flex:1;display:flex;flex-direction:column;align-items:center;gap:.35rem}
+.pips{display:flex;flex-direction:column-reverse;gap:.18rem;width:100%;height:5.5rem}
+.pips i{flex:1;border:1px solid var(--line);border-radius:calc(var(--rad)/3)}
+.pips i.on{background:var(--cy);border-color:var(--cy)}
+.pw .lbl{font-size:.68rem;letter-spacing:.04em}
+.fuel{display:grid;gap:.55rem}
+.fuel>div{display:grid;grid-template-columns:calc(5.6rem*var(--t)) minmax(0,1fr) 3.2rem;gap:.6rem;align-items:center}
+.fuel .bar{margin:0}.fuel .num{text-align:right}
+#fb b{position:absolute;left:0;bottom:0;height:35%;background:var(--cy2)}
+#bsttag{justify-self:end}
+#qt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:center;flex:1;min-height:0}
+#qt svg{height:100%;max-height:8.5rem;width:auto;aspect-ratio:1}
+#qtst{font-size:1.6rem;font-weight:700;letter-spacing:.08em;text-transform:var(--tt)}
+#qtdest{color:var(--dim);font-size:calc(1.05rem*var(--t));margin-top:.2rem}
+.qtn{display:flex;gap:1.4rem;margin-top:.4rem}
+.qtn .big{font-size:1.9rem;white-space:nowrap}
+/* tiles and lamps */
+#ifcs,#ann{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:.45rem}
+.tile,.lamp{display:grid;place-items:center;text-align:center;min-height:0;padding:.25rem;font:700 calc(.82rem*var(--t))/1.05 var(--font);letter-spacing:.08em;text-transform:var(--tt);color:color-mix(in srgb,var(--cy) 30%,transparent);border:var(--bw) solid color-mix(in srgb,var(--cy) 18%,transparent);border-radius:calc(var(--rad)/2);background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.tile.on{color:var(--cy);border-color:var(--cy);box-shadow:inset 0 -3px var(--cy);background:var(--faint)}
+.tile.warn{color:#1b0f00;background:var(--amb);border-color:var(--amb);text-shadow:none}
+.lamp.nom{color:var(--cy);border-color:var(--line2)}
+.lamp.cy{color:var(--bg);background:var(--cy);border-color:var(--cy);text-shadow:none}
+.lamp.amb{color:#1b0f00;background:var(--amb);border-color:var(--amb);text-shadow:none}
+.lamp.red{color:var(--redink);background:var(--red);border-color:var(--red);text-shadow:none}
+.flash{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+/* person views */
+.vit{display:grid;gap:1rem;flex:1;align-content:space-evenly}
+.vit .big{font-size:2.6rem}
+.vit .bar{height:1rem}
+.vit .o2 .big{font-size:3.6rem}.vit .o2 .bar{height:1.5rem}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+#ploc,#pcon{justify-content:center}
+#ploc h2,#pcon h2{position:absolute;top:.7rem;left:.9rem;right:.9rem}
+#plocn{font:700 3.6rem/1.05 var(--font);color:var(--cy2);text-wrap:balance}
+#plocz{margin:.5rem 0 0;font-size:1.3rem;color:var(--dim)}
+#preg{align-self:flex-start;margin-bottom:1rem;font-size:1.1rem;padding:.45rem .9rem}
+#env{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem 1rem}
+#env .big{font-size:1.9rem}
+#pobj{font-size:calc(2rem*var(--t));color:var(--cy2);line-height:1.25}
+#ptitle{font-size:1.1rem;color:var(--dim);margin-bottom:.5rem}
+.prog{display:flex;gap:1.6rem;margin-top:1.2rem;align-items:flex-end}
+/* contract strip and stream health */
+#strip{display:flex;gap:1.2rem;align-items:center;padding:.5rem .8rem;border:var(--bw) solid var(--line);border-radius:var(--rad);background:var(--pan)}
+#strip .lbl{font-size:.9rem}
+#cobj{flex:1;font-size:calc(1.55rem*var(--t));line-height:1.2;color:var(--cy2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#cobj b{color:var(--cy);font-weight:700}
+#cmeta{display:flex;gap:1.2rem;white-space:nowrap;font-size:calc(1.55rem*var(--t))}
+#perf{display:flex;justify-content:flex-end;gap:1.2rem;font-size:calc(.85rem*var(--t));letter-spacing:.06em;color:var(--dim);font-family:var(--num);padding:0 .3rem}
+#perfi{display:contents}
+#perf b{color:var(--cy2);font-weight:700}
+/* pre-flight */
+.pfname{font:700 calc(3rem*var(--tb))/1.05 var(--font);color:var(--cy2);margin-top:1rem}
+.pfready{margin-top:auto;font:700 calc(2.2rem*var(--t))/1.1 var(--font);color:var(--amb);text-transform:var(--tt)}
+.pfready.go{color:var(--cy)}
+#pfcount{font-size:calc(4rem*var(--tb));margin-top:.6rem}
+#pflist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem 2rem;flex:1;align-content:space-evenly}
+.ck{display:grid;grid-template-columns:2.4rem minmax(0,1fr) auto;gap:1rem;align-items:center;font-size:calc(1.5rem*var(--t));color:var(--dim)}
+.ck i{width:2.1rem;height:2.1rem;border:2px solid var(--line2);border-radius:calc(var(--rad)/3);display:grid;place-items:center}
+.ck small{font-size:.7em;letter-spacing:var(--ls);text-transform:var(--tt)}
+.ck.ok{color:var(--cy2)}.ck.ok i{background:var(--cy);border-color:var(--cy)}
+.ck.ok i::after{content:"";width:.55rem;height:1rem;border:solid var(--bg);border-width:0 .25rem .25rem 0;transform:translateY(-.1rem) rotate(45deg)}
+.ck.warn{color:var(--amb)}.ck.warn i{border-color:var(--amb)}
+.ck.info i{border-style:dashed}
+/* session summary */
+#sum{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent)}
+#sum .p{width:min(74rem,92vw);padding:1.6rem 2.2rem}
+#sumgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1.6rem 2rem;margin:1rem 0}
+#sumgrid .big{font-size:calc(2.6rem*var(--tb))}
+#sessline{margin-top:.8rem}
+/* replay bar */
+#rp{position:fixed;left:1rem;right:1rem;bottom:1rem;z-index:6;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;padding:.6rem .8rem;background:color-mix(in srgb,var(--bg) 90%,transparent);border:1px solid var(--line2);border-radius:.4rem;font:500 14px/1.2 system-ui,sans-serif;color:var(--cy2);text-shadow:none}
+#rp select,#rp button,#rp .file{font:16px system-ui,sans-serif;min-height:44px;padding:0 .6rem;background:var(--bg);color:var(--cy2);border:1px solid var(--line2);border-radius:.3rem;display:inline-flex;align-items:center;cursor:pointer}
+#rp .file input{position:absolute;opacity:0;width:1px;height:1px}
+#rp input[type=range]{flex:1;min-width:10rem;accent-color:var(--cy);height:44px}
+#rpsel{max-width:28rem}
+body.replay{cursor:auto}body.replay #pick{bottom:5.5rem}body.replay #app{padding-bottom:5.5rem}
+/* picker (preview or ?pick) */
+#pick{position:fixed;right:1rem;bottom:1rem;z-index:5;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;max-width:calc(100% - 2rem);padding:.6rem .8rem;background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--line2);border-radius:.4rem;font:500 14px/1.2 system-ui,sans-serif;color:var(--cy2);text-shadow:none;pointer-events:auto;cursor:auto}
+#pick label{display:flex;gap:.35rem;align-items:center}
+#pick select,#pick button{font:16px system-ui,sans-serif;min-height:44px;padding:0 .5rem;background:var(--bg);color:var(--cy2);border:1px solid var(--line2);border-radius:.3rem}
+#pick code{font:13px ui-monospace,monospace;color:var(--dim)}
+/* optional pen buttons (?buttons) */
+#btns{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:.7rem;padding-top:.7rem;border-top:1px solid var(--line)}
+.btn{position:relative;overflow:hidden;min-height:6.4rem;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.4rem;background:var(--pan);border:var(--bw) solid var(--line2);border-radius:var(--rad);color:var(--cy2);font:700 1.2rem/1.05 var(--font);letter-spacing:.08em;text-transform:var(--tt);cursor:pointer;touch-action:none;clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,var(--cut) 100%,0 calc(100% - var(--cut)))}
+.btn .fill{position:absolute;inset:0 auto 0 0;width:calc(var(--p,0)*100%);background:color-mix(in srgb,var(--cy) 35%,transparent);pointer-events:none}
+.btn span{position:relative}
+.btn .st{font-size:.85rem;letter-spacing:.16em;color:var(--dim);padding:.25rem .6rem;border:1px solid var(--line)}
+.btn.on{border-color:var(--cy);box-shadow:inset 0 -.35rem 0 var(--cy)}
+.btn.on .st{color:var(--bg);background:var(--cy);border-color:var(--cy)}
+.btn.sent .st{color:var(--bg);background:var(--cy2)}
+.btn.nochg .st{color:#1b0f00;background:var(--amb);border-color:var(--amb)}
+.btn.na{opacity:.4}
+body.touch .tap,body.touch #pwr .pw{cursor:pointer}body.touch .tile.tap,body.touch .lamp.tap,body.touch .tag.tap{outline:1px dashed var(--line2);outline-offset:2px}
+.tapped{animation:tapped .5s}@keyframes tapped{0%{filter:brightness(2.2) drop-shadow(0 0 .5rem var(--cy))}100%{filter:none}}
+body.touch #pwr .pw{border:1px dashed var(--line);padding:.2rem}
+.krow{display:flex;gap:.5rem;margin-top:.3rem}.kbtn{flex:1;text-align:left}.kbtn.wait{outline:2px solid var(--amb)}
+body.ro{cursor:none}.tbtn{display:none}
+body.appctl #topr{pointer-events:auto}body.ro.appctl .tabs{display:flex}body.ro.appctl #dim{display:block}body.appctl.mouse{cursor:auto}
+body.appctl .tbtn{display:block;font:600 .85rem/1 var(--font);letter-spacing:.1em;text-transform:var(--tt);color:var(--dim);background:transparent;border:1px solid var(--line);padding:0 1rem;min-height:2.6rem;cursor:pointer}
+body.appctl .tbtn:hover,body.appctl .tabs button:hover,body.appctl #dim:hover{color:var(--cy);background:var(--faint)}body.ro #app{pointer-events:none}body.ro #btns,body.ro .tabs,body.ro #dim{display:none}
+body.stale #grid{opacity:.45;filter:saturate(.3)}
+#shade{position:fixed;inset:0;background:#000;pointer-events:none;opacity:0}
+#sample{font-size:.8rem;color:var(--dim);letter-spacing:.08em}
+/* gauges (any feed value; style bar | arc | needle | led | number) */
+.gg{--gc:var(--cy)}
+.gg[data-lv="1"]{--gc:var(--amb)}.gg[data-lv="2"]{--gc:var(--red)}
+.gg .gb{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;justify-content:center;container-type:size}
+.gg .gr{display:flex;align-items:baseline;gap:.3rem;white-space:nowrap}
+.gg .gv{line-height:1;font-size:clamp(1rem,min(44cqh,calc(150cqw/max(var(--nc,3),3))),calc(4.2rem*var(--tb)))}
+.gg[data-lv="1"] .gv{color:var(--amb)}.gg[data-lv="2"] .gv{color:var(--red)}
+.gg h2 b.gs{color:var(--amb);font-weight:800}.gg[data-lv="2"] h2 b.gs{color:var(--red)}
+.gsub:empty{display:none}
+.gbar{position:relative;flex:none;height:clamp(.6rem,14cqh,2.2rem);background:var(--faint);border:1px solid var(--line);border-radius:calc(var(--rad)/3);margin-top:.45rem}
+.gbar i{position:absolute;top:0;bottom:0;left:calc(var(--o,0)*100%);width:calc(var(--f,0)*100%);background:var(--gc);transition:width .15s,left .15s}
+.gbar s{position:absolute;top:-.25rem;bottom:-.25rem;left:calc(var(--p)*100%);width:2px;margin-left:-1px}
+.gbar .ta{background:var(--amb)}.gbar .tr{background:var(--red)}
+.gg.mid .gbar::after{content:"";position:absolute;left:50%;top:-.25rem;bottom:-.25rem;width:1px;background:var(--cy2)}
+.led{display:flex;gap:3px;flex:none;height:clamp(.8rem,18cqh,2.6rem);margin-top:.45rem}
+.led i{flex:1;background:var(--faint);border:1px solid var(--line);border-radius:2px}
+.led i.za{border-color:color-mix(in srgb,var(--amb) 45%,transparent)}.led i.zr{border-color:color-mix(in srgb,var(--red) 50%,transparent)}
+.led i.on{background:var(--cy);border-color:var(--cy)}.led i.on.za{background:var(--amb);border-color:var(--amb)}.led i.on.zr{background:var(--red);border-color:var(--red)}
+.gg.vert .gb{flex-direction:row;align-items:stretch;gap:.8rem}
+.gg.vert .gr{flex:1;flex-direction:column;align-items:flex-start;justify-content:center}
+.gg.vert .gbar{height:auto;width:clamp(.8rem,22cqw,2.6rem);margin:0;order:-1}
+.gg.vert .gbar i{left:0;right:0;width:auto;top:auto;bottom:calc(var(--o,0)*100%);height:calc(var(--f,0)*100%);transition:height .15s,bottom .15s}
+.gg.vert .gbar s{left:-.25rem;right:-.25rem;width:auto;height:2px;margin:0 0 -1px;top:auto;bottom:calc(var(--p)*100%)}
+.gg.vert.mid .gbar::after{left:-.25rem;right:-.25rem;top:50%;bottom:auto;width:auto;height:1px}
+.gg.vert .led{flex-direction:column-reverse;height:auto;width:clamp(1rem,26cqw,3rem);margin:0;order:-1}
+.gsv{position:absolute;inset:0}.gsv svg{position:absolute;inset:0;width:100%;height:100%}
+.gc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:4%}
+.s-arc .gv{font-size:clamp(1rem,calc(min(100cqw,100cqh)*.95/max(var(--nc,3),2.8)),calc(4.6rem*var(--tb)))}
+.s-needle .gsv{position:relative;flex:1;min-height:0}
+.s-needle .gr{justify-content:center}
+.s-needle .gv{font-size:clamp(1rem,min(22cqh,calc(110cqw/max(var(--nc,3),3))),calc(3.2rem*var(--tb)))}
+.gn{display:flex;align-items:baseline;justify-content:center;gap:.4rem;white-space:nowrap}
+.s-number .gv{font-size:clamp(1.2rem,min(72cqh,calc(170cqw/max(var(--nc,3),2.5))),calc(9rem*var(--tb)))}
+/* alerts: master warning banner, screen edge, flashing panels */
+.wd.alarm{outline:4px solid var(--red);outline-offset:-4px;animation:alarm 1s steps(2,jump-none) infinite}
+.wd.caution{outline:3px solid var(--amb);outline-offset:-3px}
+@keyframes alarm{50%{background:color-mix(in srgb,var(--red) 30%,var(--bg))}}
+#alert{position:fixed;left:0;right:0;top:0;z-index:7;display:flex;align-items:center;gap:1.2rem;padding:.45rem 1.2rem;min-height:calc(3.4rem*var(--t));font:800 calc(1.8rem*var(--t))/1.1 var(--font);letter-spacing:.06em;text-transform:var(--tt);pointer-events:none;text-shadow:none}
+#alert.lv2{background:var(--red);color:var(--redink)}#alert.lv1{background:var(--amb);color:#1b0f00}
+#alert.new{animation:pulse .4s steps(2,jump-none) 8}
+#alk{font-size:.62em;padding:.25rem .6rem;border:.18rem solid currentColor;white-space:nowrap}
+#alt{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#alx{font-size:.6em;opacity:.85;white-space:nowrap}
+#edge{position:fixed;inset:0;z-index:6;pointer-events:none}
+#edge.lv1{box-shadow:inset 0 0 2.5rem .3rem color-mix(in srgb,var(--amb) 60%,transparent)}
+#edge.lv2{box-shadow:inset 0 0 5rem 1.2rem color-mix(in srgb,var(--red) 75%,transparent);animation:pulse 1s ease-in-out infinite}
+/* Setup screen */
+body.setup{cursor:auto}body.setup #pick,body.setup #alert{display:none!important}
+#setup{position:fixed;left:1rem;top:1rem;bottom:1rem;z-index:9;width:min(36rem,46vw);display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:.7rem;padding:1rem 1.2rem;background:color-mix(in srgb,var(--bg) 96%,transparent);border:1px solid var(--line2);border-radius:.5rem;font:500 16px/1.35 system-ui,sans-serif;color:var(--cy2);text-shadow:none;box-shadow:0 0 3rem #000}
+#setup .st-head{display:flex;align-items:center;gap:1rem}#setup .st-head h3{margin:0;font:700 22px/1.2 system-ui,sans-serif;color:var(--cy)}
+#st-msg{color:var(--amb);margin-left:auto;font-size:14px}
+#setup .st-nav{display:flex;flex-wrap:wrap;gap:.4rem}
+#setup .st-nav button[aria-pressed=true]{background:var(--cy);color:var(--bg);border-color:var(--cy)}
+#st-body{overflow:auto;display:grid;gap:.75rem;align-content:start;padding-right:.3rem}
+#st-body label{display:grid;gap:.25rem;font-size:14px;color:var(--dim)}
+#st-body label.ck2{display:flex;align-items:center;gap:.6rem;font-size:16px;color:var(--cy2);min-height:44px}
+#st-body label.ck2 input{width:1.3rem;height:1.3rem;min-height:0;accent-color:var(--cy)}
+#st-body h4{margin:.4rem 0 0;font:700 16px/1.2 system-ui,sans-serif;color:var(--cy)}
+#st-body p{margin:0;font-size:13px;color:var(--dim)}#st-body code{font-size:12px}
+#setup select,#setup input,#setup button{font:16px system-ui,sans-serif;min-height:44px;padding:0 .7rem;background:var(--bg);color:var(--cy2);border:1px solid var(--line2);border-radius:.3rem}
+#setup button{cursor:pointer}#setup .pri{background:var(--cy);color:var(--bg);border-color:var(--cy)}
+#setup input[type=range]{padding:0;accent-color:var(--cy)}
+.st-voice{display:grid;gap:.6rem}.st-voice h3{margin:.3rem 0 0;font:700 16px/1.2 system-ui,sans-serif;color:var(--cy)}.st-voice .two{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.st-voice label{display:grid;gap:.2rem}
+/* layout editor (?edit, or "Edit layout" in the picker) */
+body.edit{cursor:auto}body.edit #app{pointer-events:auto}
+body.edit #pick,body.edit #alert,body.edit #edge{display:none!important}
+.cell{border:1px dashed color-mix(in srgb,var(--cy) 18%,transparent);pointer-events:none}
+.ed{position:absolute;inset:0;z-index:3;cursor:grab;touch-action:none;border:2px dashed var(--line2);background:color-mix(in srgb,var(--bg) 20%,transparent);font:600 15px/1.2 system-ui,sans-serif;color:var(--cy2);text-shadow:none}
+.ed span{position:absolute;left:.4rem;top:.3rem;max-width:calc(100% - .8rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--bg);padding:.15rem .45rem;border-radius:.2rem}
+.ed .rz{position:absolute;right:0;bottom:0;width:2.4rem;height:2.4rem;cursor:nwse-resize;background:linear-gradient(135deg,transparent 52%,var(--cy) 52%)}
+.wd.sel .ed{border:3px solid var(--cy);background:color-mix(in srgb,var(--cy) 12%,transparent)}
+.wd.bad .ed{border-color:var(--red);background:color-mix(in srgb,var(--red) 28%,transparent)}
+.wd.drag{z-index:4}.wd.drag .ed{cursor:grabbing}
+#edbar,#insp{position:fixed;z-index:8;background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line2);border-radius:.4rem;font:500 15px/1.3 system-ui,sans-serif;color:var(--cy2);text-shadow:none;cursor:auto}
+#edbar{right:1rem;bottom:1rem;max-width:calc(100vw - 2rem);display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.5rem .6rem;box-shadow:0 .5rem 2rem #000a}
+#edmore{flex-basis:100%;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding-top:.5rem;border-top:1px solid var(--line)}#edmore[hidden]{display:none}
+#edshow{position:fixed;right:1rem;bottom:1rem;z-index:8;font:600 15px system-ui,sans-serif;min-height:44px;padding:0 1rem;background:var(--cy);color:var(--bg);border:0;border-radius:.3rem;cursor:pointer}
+#edbar label{display:flex;gap:.35rem;align-items:center}
+#insp{top:1rem;width:min(26rem,40vw);max-height:calc(100vh - 10rem);overflow:auto;padding:.8rem 1rem;display:grid;gap:.55rem}
+#insp label{display:grid;gap:.2rem;font-size:13px;color:var(--dim)}
+#insp .two{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}#insp .four{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem}
+#insp h3{margin:0;font:700 17px/1.2 system-ui,sans-serif;color:var(--cy)}
+#insp p{margin:0;font-size:13px;color:var(--dim)}
+#edbar select,#edbar button,#edbar input,#edbar .file,#insp select,#insp input,#insp button{font:16px system-ui,sans-serif;min-height:44px;padding:0 .6rem;background:var(--bg);color:var(--cy2);border:1px solid var(--line2);border-radius:.3rem}
+#edbar .file{display:inline-flex;align-items:center;cursor:pointer}#edbar .file input{position:absolute;opacity:0;width:1px;height:1px}
+#insp input[type=color]{padding:0 .2rem;width:100%}
+#edbar .pri{background:var(--cy);color:var(--bg);border-color:var(--cy)}
+#edmsg{color:var(--amb);flex-basis:100%}#edmsg:empty{display:none}
+@media (prefers-reduced-motion:reduce){.flash,.wd.alarm,#alert.new,#edge.lv2{animation:none}.bar i,.gbar i{transition:none}}
+@media (max-width:1000px){
+  html{font-size:13px}
+  body{overflow:auto;height:auto}
+  #app{height:auto;padding-bottom:9rem}
+  #grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  #grid>.wd{grid-area:auto!important;min-height:10rem}#grid>#ifcs,#grid>#ann,#grid>#perf,#grid>#strip{min-height:3rem}
+  #edbar,#insp{position:static;width:auto;max-height:none}
+  #spd,#ship{height:300px}
+  #ifcs,#ann,#btns{--n:3!important}
+  #top,#strip{flex-wrap:wrap}#topr{margin-left:0;flex-wrap:wrap}
+  #perf{flex-wrap:wrap;justify-content:flex-start}
+  #hw{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div id="loc">Awaiting location</div>
+    <span class="tag" id="mode">NAV</span>
+    <span class="tag" id="reg">—</span>
+    <span class="tag" id="arm">Armistice</span>
+    <span class="tag" id="cs">CS 0</span>
+    <div id="topr">
+      <span class="tag on" id="say" hidden></span>
+      <span id="sample"></span>
+      <span class="tag" id="conn">Connecting</span>
+      <div class="tabs" role="group" aria-label="View">
+        <button id="v-auto" aria-pressed="true">Auto</button>
+        <button id="v-flight" aria-pressed="false">Flight</button>
+        <button id="v-foot" aria-pressed="false">On foot</button>
+        <button id="v-eva" aria-pressed="false">EVA</button>
+      </div>
+      <button id="dim" aria-label="Dim display">Dim 100</button>
+      <button id="b-set" class="tbtn" type="button">Settings</button>
+      <button id="b-lay" class="tbtn" type="button">Layout</button>
+      <span class="num" id="clock">--:--</span>
+    </div>
+  </header>
+
+  <main id="grid" aria-label="Panel"></main>
+  <footer id="btns"></footer>
+  <div id="parts">
+    <div class="p" data-w="speed"><h2>Speed <b id="spdmode"></b></h2><div id="spd"></div></div>
+    <div class="p" id="hdg" data-w="hdg"><h2>Heading <b class="num" id="hdgn">000°</b></h2></div>
+    <div class="p" data-w="shields"><h2>Shields and hull <b id="shipname"></b></h2><div id="ship"></div></div>
+    <div class="p" id="hw" data-w="weapons"><h2>Weapons</h2>
+        <div><div class="lbl">Weapon preset</div><div id="wpre">—</div></div>
+        <div><div class="lbl">Ready</div><span class="num big" id="wrdy">—</span></div>
+        <div><div class="lbl">Decoys</div><span class="num big" id="cmd">0</span></div>
+        <div><div class="lbl">Noise</div><span class="num big" id="cmn">0</span></div>
+        <div class="tags"><span class="tag" id="tgim">Gimbals</span><span class="tag" id="tstg">Staggered fire</span><span class="tag" id="trole"></span></div>
+      </div>
+    <div class="p" data-w="power"><h2>Power</h2><div id="pwr" class="pwrgrid"></div></div>
+    <div class="p" data-w="fuel"><h2>Fuel and boost</h2>
+        <div class="fuel">
+          <div><span class="lbl">Hydrogen</span><div class="bar" id="fh"><i></i></div><span class="num" id="fhn">0</span></div>
+          <div><span class="lbl">Quantum</span><div class="bar" id="fq"><i></i></div><span class="num" id="fqn">0</span></div>
+          <div><span class="lbl">Boost</span><div class="bar" id="fb"><i></i><b></b></div><span class="num" id="fbn">0</span></div>
+          <div><span></span><span class="sub" id="bstout"></span><span class="tag" id="bsttag" hidden></span></div>
+        </div>
+      </div>
+    <div class="p" data-w="qt"><h2>Quantum drive</h2>
+        <div id="qt">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="44" fill="none" style="stroke:var(--faint)" stroke-width="6"/>
+            <circle id="qtring" cx="50" cy="50" r="44" fill="none" style="stroke:var(--cy)" stroke-width="6" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 50 50)"/>
+            <circle cx="50" cy="50" r="34" fill="none" style="stroke:var(--faint)" stroke-width="4"/>
+            <circle id="qtcal" cx="50" cy="50" r="34" fill="none" style="stroke:var(--amb)" stroke-width="4" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 50 50)"/>
+            <text id="qtpct" x="50" y="57" text-anchor="middle" style="fill:var(--cy2)" font-weight="700" font-size="19">0</text>
+          </svg>
+          <div><div id="qtst">Ready</div><div id="qtdest">No destination</div>
+            <div class="qtn"><div><div class="lbl">Distance</div><span class="num big" id="qtdist">—</span></div><div><div class="lbl">ETA</div><span class="num big" id="qteta">—</span></div></div>
+          </div>
+        </div>
+      </div>
+    <div class="p" data-w="vitals"><h2>Vitals <b id="o2est"></b></h2>
+        <div class="vit">
+          <div id="vo2"><div class="lbl">Oxygen</div><span class="num big" id="vo">100</span><span class="unit">%</span><div class="bar" id="vob"><i></i></div></div>
+          <div><div class="lbl">Health</div><span class="num big" id="vh">100</span><span class="unit">%</span><div class="bar" id="vhb"><i></i></div></div>
+          <div class="duo">
+            <div><div class="lbl">Hunger</div><span class="num big" id="vhu">0</span><span class="unit">%</span><div class="bar" id="vhub"><i></i></div></div>
+            <div><div class="lbl">Thirst</div><span class="num big" id="vth">0</span><span class="unit">%</span><div class="bar" id="vthb"><i></i></div></div>
+          </div>
+          <div class="duo">
+            <div><div class="lbl">Heart rate</div><span class="num big" id="vhr">—</span><span class="unit">bpm</span></div>
+            <div><div class="lbl">Body temperature</div><span class="num big" id="vt">—</span><span class="unit">°</span></div>
+          </div>
+        </div>
+      </div>
+    <div class="p" id="ploc" data-w="loc"><h2>Location</h2><span class="tag on" id="preg">On foot</span><div id="plocn">—</div><p id="plocz">—</p></div>
+    <div class="p" data-w="env"><h2>Environment <b id="envst"></b></h2>
+        <div id="env">
+          <div><div class="lbl">Radiation</div><span class="num big" id="erad">—</span><div class="sub" id="eradw"></div></div>
+          <div><div class="lbl">Outside temp</div><span class="num big" id="etmp">—</span><span class="unit">°C</span></div>
+          <div><div class="lbl">Atmosphere</div><span class="num big" id="ebr" style="font-size:1.5rem">—</span></div>
+          <div><div class="lbl">Gravity</div><span class="num big" id="egr">—</span><span class="unit">G</span></div>
+          <div><div class="lbl">Pressure</div><span class="num big" id="epr">—</span><span class="unit">hPa</span></div>
+          <div><div class="lbl">Light amp</div><span class="num big" id="elt" style="font-size:1.5rem">—</span></div>
+        </div>
+      </div>
+    <div class="p" id="pcon" data-w="cpanel"><h2>Tracked contract</h2>
+        <div id="ptitle"></div><div id="pobj">No contract tracked</div>
+        <div class="prog"><div><div class="lbl">Objectives</div><span class="num big" id="pdone">—</span></div><div><div class="lbl">Time left</div><span class="num big" id="pleft">—</span></div></div>
+      </div>
+    <div class="p" id="pwal" data-w="wallet"><h2>Wallet</h2><div class="duo"><div><div class="lbl">Balance</div><span class="num big" id="suec">—</span><span class="unit">aUEC</span></div><div><div class="lbl">Crime stat</div><span class="num big" id="scs">0</span></div></div><div class="sub" id="sessline"></div></div>
+    <div class="p" id="pship" data-w="yship"><h2>Your ship <b id="psn"></b></h2><div class="tri"><div><div class="lbl">Hull</div><span class="num big" id="lsh">—</span></div><div><div class="lbl">Shields</div><span class="num big" id="lss">—</span></div><div><div class="lbl">Quantum fuel</div><span class="num big" id="lsq">—</span></div></div></div>
+    <div class="p" data-w="pfinfo"><h2>Pre-flight</h2><div class="pfname" id="pfship">Your ship</div><div class="sub" id="pfloc"></div>
+      <div class="lbl" style="margin-top:2rem">Required checks</div><div class="num" id="pfcount">0/0</div><div class="pfready" id="pfready">Checking systems</div></div>
+    <div class="p" data-w="pflist"><h2>Checklist <b>ticks itself from the game</b></h2><div id="pflist"></div></div>
+    <div id="ifcs" data-w="ifcs"></div>
+    <div id="ann" data-w="ann"></div>
+    <div id="strip" data-w="strip"><span class="lbl">Contract</span><div id="cobj">No contract tracked</div><div id="cmeta"><span class="num" id="cdone"></span><span class="num" id="cleft"></span></div></div>
+    <div id="perf" data-w="perf"><div id="perfi"></div></div>
+  </div>
+</div>
+<div id="pick" hidden>
+  <label for="ps">Style <select id="ps"><option value="holo">Holographic</option><option value="crt">Amber CRT</option><option value="mfd">Green MFD</option><option value="glass">Glass</option><option value="industrial">Industrial</option></select></label>
+  <label for="pc">Colour <select id="pc"><option value="">Style's own</option><option>cyan</option><option>amber</option><option>green</option><option>red</option><option>violet</option><option>white</option><option>orange</option><option>yellow</option><option>blue</option></select></label>
+  <label for="pz">Size <select id="pz"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Extra large</option><option value="xxl">Huge</option></select></label>
+  <button id="pcopy" type="button">Copy launcher lines</button>
+  <button id="pedit" type="button">Edit layout</button>
+  <code id="pline"></code>
+</div>
+<div id="sum" hidden><div class="p"><h2>Session summary <b id="sumwhen"></b></h2><div id="sumgrid"></div><p class="sub">Shown until the game is back.</p></div></div>
+<div id="rp" hidden>
+  <select id="rpsel" aria-label="Recording"><option value="">Loading recordings</option></select>
+  <button id="rpplay" type="button">Play</button>
+  <select id="rpspd" aria-label="Speed"><option value="1">1×</option><option value="4">4×</option><option value="16">16×</option><option value="60">60×</option></select>
+  <input id="rppos" type="range" min="0" max="1000" value="0" aria-label="Position">
+  <span id="rptime">0:00</span>
+  <button id="rpexp" type="button">Export</button>
+  <label class="file" for="rpimp">Import<input id="rpimp" type="file" accept=".json,application/json"></label>
+</div>
+<div id="shade"></div>
+<div id="edge"></div>
+<div id="alert" hidden><span id="alk">Warning</span><span id="alt"></span><span id="alx"></span></div>
+<div id="insp" hidden></div>
+<div id="setup" hidden></div>
+<div id="edbar" hidden>
+  <label for="edview">Activity <select id="edview"><option value="flight">Flight</option><option value="foot">On foot</option><option value="eva">EVA</option><option value="pre">Pre-flight</option></select></label>
+  <button id="edadd" type="button">Add gauge</button>
+  <select id="edpart" aria-label="Add panel"></select>
+  <button id="edsave" type="button" class="pri">Save</button>
+  <button id="eddone" type="button">Done</button>
+  <button id="edmorebtn" type="button" aria-expanded="false" aria-controls="edmore">Layouts…</button>
+  <button id="edvoice" type="button">Settings…</button>
+  <button id="edmin" type="button" aria-label="Hide the tools" title="Hide the tools">–</button>
+  <div id="edmore" hidden>
+    <label for="edset">Layout <select id="edset"></select></label>
+    <input id="edname" aria-label="Layout name" placeholder="Layout name" size="12">
+    <input id="edmatch" aria-label="Use when ship name contains" placeholder="Use when ship name contains" size="22">
+    <button id="ednew" type="button">New layout</button>
+    <button id="eddel" type="button">Delete layout</button>
+    <button id="edreset" type="button">Reset activity</button>
+    <button id="edexp" type="button">Export</button>
+    <label class="file" for="edimp">Import<input id="edimp" type="file" accept=".json,application/json"></label>
+  </div>
+  <span id="edmsg" role="status"></span>
+</div>
+<button id="edshow" type="button" hidden>Edit tools</button>
+<script src="config.js"></script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const pct=v=>Math.round(clamp(v||0,0,1)*100);
+const q=new URLSearchParams(location.search);
+const touch=q.has('touch');document.body.classList.toggle('touch',touch);   // ?touch: tablet or phone, tap the gauges to act
+const ro=!q.has('buttons')&&!touch;document.body.classList.toggle('ro',ro);
+// inside the app, the status panel still takes clicks on its top bar: view tabs, dim, Settings and Layout (the window never takes focus from the game)
+const appCtl=ro&&!!window.chrome?.webview&&!q.has('setup')&&!q.has('edit')&&!q.has('replay')&&!q.has('lock');document.body.classList.toggle('appctl',appCtl);
+const roV=ro&&!appCtl;
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const deep=(a,b)=>{for(const k in b){const v=b[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&a[k]&&typeof a[k]==='object')deep(a[k],v);else a[k]=v}return a};
+/* defaults; config.js (window.PIT_CONFIG) overrides any of them */
+const CFG=deep({
+  look:{style:'',colour:'',size:''},
+  voice:{on:true,lang:'en-GB',name:'',rate:1,volume:1,off:[]},
+  lights:{wled:{host:'',presets:{idle:1,landed:2,quantum:3,combat:4,shields:5,hit:6,missile:7,eva:8,hazard:9}},
+    hue:{bridge:'',user:'',group:0,states:{idle:{on:true,bri:110,ct:370},landed:{on:true,bri:150,ct:420},quantum:{on:true,bri:200,hue:46000,sat:254},
+      combat:{on:true,bri:200,hue:0,sat:254},shields:{on:true,bri:220,hue:7000,sat:254},hit:{on:true,bri:254,hue:0,sat:254,alert:'select'},
+      missile:{on:true,bri:254,hue:0,sat:254,alert:'lselect'},eva:{on:true,bri:120,hue:32000,sat:200},hazard:{on:true,bri:220,hue:7000,sat:254,alert:'lselect'}}}},
+  dim:{from:'22:30',to:'07:00',level:45},
+  record:{on:true,keep:5,hz:2},
+  preflight:{on:true},
+  alerts:{on:true,banner:true,edge:true,flash:true},
+  layouts:null
+},(window.PIT_CONFIG&&typeof window.PIT_CONFIG==='object')?window.PIT_CONFIG:{});
+/* what was chosen on the Setup screen wins over config.js */
+try{const st=JSON.parse(store.get('pd-settings')||'null');if(st&&typeof st==='object')deep(CFG,st)}catch{}
+
+/* ---------- look: style, colour, size (address options win, then the picker's last choice) ---------- */
+const SKINS=['holo','crt','mfd','glass','industrial'],COLS=['cyan','amber','green','red','violet','white','orange','yellow','blue'],SIZES={s:.85,m:1,l:1.15,xl:1.3,xxl:1.5};
+const framed=(()=>{try{return window.self!==window.top}catch{return true}})();
+const showPick=q.has('pick')||framed;
+const look={skin:q.get('style')||(showPick&&store.get('pd-style'))||CFG.look.style||'holo',colour:q.get('colour')||q.get('color')||(showPick&&store.get('pd-colour'))||CFG.look.colour||'',size:q.get('size')||(showPick&&store.get('pd-size'))||CFG.look.size||'m'};
+function applyLook(){
+  if(!SKINS.includes(look.skin))look.skin='holo';if(look.colour&&!COLS.includes(look.colour))look.colour='';if(!(look.size in SIZES))look.size='m';
+  document.body.dataset.skin=look.skin;if(look.colour)document.body.dataset.colour=look.colour;else delete document.body.dataset.colour;
+  const z=SIZES[look.size],crt=look.skin==='crt'?1.15:1;document.documentElement.style.setProperty('--k',Math.min(z,1.1)*crt);document.documentElement.style.setProperty('--t',z/Math.min(z,1.1));
+  $('ps').value=look.skin;$('pc').value=look.colour;$('pz').value=look.size;
+  $('pline').textContent=`STYLE=${look.skin}  COLOUR=${look.colour||'default'}  SIZE=${look.size}`;
+  dialMax=0;
+}
+if(showPick){$('pick').hidden=false;
+  for(const[id,key,sk]of[['ps','skin','pd-style'],['pc','colour','pd-colour'],['pz','size','pd-size']])$(id).addEventListener('change',e=>{look[key]=e.target.value;store.set(sk,e.target.value);applyLook()});
+  $('pcopy').addEventListener('click',()=>{const t=`set STYLE=${look.skin}\r\nset COLOUR=${look.colour||'default'}\r\nset SIZE=${look.size}`;navigator.clipboard?.writeText(t).then(()=>{$('pcopy').textContent='Copied'},()=>{$('pcopy').textContent='Copy failed'})});
+}
+
+/* ---------- state: pit-bridge sends partial updates of this shape (see the comment at the top) ---------- */
+const S={
+  game:{state:'flight',regime:'atmo'},
+  ship:{name:'',manufacturer:'',mode:'SCM',speed:0,scmMax:220,navMax:1250,vspeed:0,heading:0,radarAlt:null,alt:null,atmo:null,gload:1,gmax:null,
+    hull:1,shields:{f:1,a:1,l:1,r:1},
+    power:{Plant:true,Eng:true,Shld:true,Emit:true,Wpn:true,Cool:true,Life:true,Grav:true,Sens:true},
+    fuel:{h2:1,qt:1},boost:{reserve:1,output:0,engaged:false,critical:false},
+    gear:'up',doors:'closed',lights:false,landed:false,
+    ifcs:{coupled:true,gsafe:true,esp:true,gravcomp:true,limiter:false,prox:false,cruise:false},
+    ann:{pwr:'nominal',wpn:'nominal',thr:'nominal',shld:'nominal',cool:'nominal',qdrv:'nominal',radr:'nominal',prox:'off',hit:'off',misl:'off'},
+    wpn:{preset:'',ready:null,total:null,gimbalLocked:false,stagger:false},cm:{decoy:0,noise:0}},
+  qt:{state:'idle',spool:0,calib:0,eta:null,dist:null,dest:''},
+  player:{role:'pilot',health:1,o2:1,hunger:0,thirst:0,heartRate:null,temp:null,uec:null,helmet:true,torch:false},
+  env:{radiation:null,extTemp:null,breathable:null,gravity:null,pressure:null,lightAmp:false},
+  loc:{body:'',zone:'',jurisdiction:'',armistice:false,crimeStat:0},
+  contract:{title:'',giver:'',objective:'',done:null,total:null,expires:null},
+  debug:{fps:null,frameMs:null,gpuMs:null,vramUsed:null,vramTotal:null,ping:null,loss:null,serverFps:null},
+  rig:{hapticsMute:false}
+};
+const merge=(t,s)=>{for(const k in s){const v=s[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&t[k]&&typeof t[k]==='object'&&!Array.isArray(t[k]))merge(t[k],v);else t[k]=v}};
+
+/* ---------- optional pen buttons (?buttons); names from the StarDeck catalogue where it lists them ---------- */
+const BTN={
+  flight:[
+    {id:'lights',t:'Lights',a:'v_lights',on:s=>s.ship.lights},
+    {id:'decoup',t:'Decoupled',a:'v_ifcs_vector_decoupling_toggle',on:s=>!s.ship.ifcs.coupled},
+    {id:'gsafe',t:'G-Safe',a:'v_ifcs_toggle_gforce_safety',on:s=>s.ship.ifcs.gsafe},
+    {id:'esp',t:'ESP',a:'v_ifcs_toggle_esp',on:s=>s.ship.ifcs.esp},
+    {id:'limit',t:'Speed limiter',a:'v_ifcs_speed_limiter_toggle',on:s=>s.ship.ifcs.limiter},
+    {id:'gimbal',t:'Gimbal lock',a:'v_weapon_gimbals_state_toggle',on:s=>s.ship.wpn.gimbalLocked},
+    {id:'stagger',t:'Stagger',a:'v_weapon_staggered_fire_toggle',on:s=>s.ship.wpn.stagger},
+    {id:'haptics',t:'Haptics mute',rig:'haptics_mute',on:s=>s.rig.hapticsMute}
+  ],
+  power:[
+    {id:'pwpn',t:'Power to weapons',key:'power_wpn'},{id:'peng',t:'Power to engines',key:'power_eng'},
+    {id:'pshd',t:'Power to shields',key:'power_shd'},{id:'prst',t:'Power reset',key:'power_reset'},
+    {id:'qt',t:'Quantum drive',a:'v_toggle_qdrive_engagement'},{id:'mm',t:'NAV / SCM',a:'v_master_mode_cycle'}
+  ],
+  foot:[
+    {id:'helmet',t:'Helmet',a:'toggleEquipHelmet',on:s=>s.player.helmet},
+    {id:'torch',t:'Torch',a:'toggle_flashlight',on:s=>s.player.torch},
+    {id:'haptics',t:'Haptics mute',rig:'haptics_mute',on:s=>s.rig.hapticsMute}
+  ]
+};
+BTN.eva=BTN.foot;BTN.pre=BTN.flight;
+if(touch){BTN.flight=[...BTN.power,...BTN.flight.filter(b=>!['gsafe','esp','limit','gimbal','stagger','lights','decoup'].includes(b.id))];BTN.pre=BTN.flight}
+const HOLD=500;
+
+/* ---------- flight-assist tiles: [label, on, warn] ---------- */
+const IF=[
+  [s=>s.ship.ifcs.coupled?'Coupled':'Decoupled',s=>s.ship.ifcs.coupled,s=>!s.ship.ifcs.coupled],
+  ['G-Safe',s=>s.ship.ifcs.gsafe,s=>!s.ship.ifcs.gsafe],
+  ['ESP',s=>s.ship.ifcs.esp],
+  ['Grav comp',s=>s.ship.ifcs.gravcomp],
+  ['Speed limiter',s=>s.ship.ifcs.limiter],
+  ['Prox assist',s=>s.ship.ifcs.prox],
+  ['Cruise',s=>s.ship.ifcs.cruise],
+  ['Lights',s=>s.ship.lights]
+];
+$('ifcs').style.setProperty('--n',IF.length);
+$('ifcs').innerHTML=IF.map((_,i)=>`<div class="tile" id="I${i}"></div>`).join('');
+
+/* ---------- warning lamps: the game's own annunciators, plus gear and doors ---------- */
+const ANN=[['pwr','Power'],['wpn','Weapons'],['thr','Thrusters'],['shld','Shields'],['cool','Coolers'],['qdrv','Quantum'],['radr','Radar'],['prox','Proximity'],['hit','Hit'],['misl','Missile'],['gear','Gear'],['doors','Doors']];
+$('ann').style.setProperty('--n',ANN.length);
+$('ann').innerHTML=ANN.map(([k,t])=>`<div class="lamp" id="L${k}">${t}</div>`).join('');
+const lampCls=v=>({nominal:'lamp nom',minor:'lamp amb',minor_flash:'lamp amb flash',major:'lamp red',major_flash:'lamp red flash'}[v]||'lamp');
+
+/* ---------- speed dial ---------- */
+const NS='http://www.w3.org/2000/svg';
+const P=(a,r)=>[100+r*Math.cos(a*Math.PI/180),100+r*Math.sin(a*Math.PI/180)];
+const arc=(r,a0,a1)=>{const[x0,y0]=P(a0,r),[x1,y1]=P(a1,r);return`M${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${a1-a0>180?1:0} 1 ${x1.toFixed(2)},${y1.toFixed(2)}`};
+let dialMax=0;
+function buildDial(max,scm){
+  dialMax=max;
+  const step=max>800?100:50;let t='';
+  for(let v=0;v<=max;v+=step){const a=135+270*v/max,maj=v%(step*2)===0,[x0,y0]=P(a,maj?66:70),[x1,y1]=P(a,76);
+    t+=`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" style="stroke:var(--cy)" stroke-opacity="${maj?.8:.4}" stroke-width="${maj?1.4:.8}"/>`;
+    if(maj){const[lx,ly]=P(a,56);t+=`<text x="${lx.toFixed(1)}" y="${(ly+2.5).toFixed(1)}" text-anchor="middle" font-size="7" style="fill:var(--dim)">${v}</text>`}}
+  const sa=135+270*Math.min(scm,max)/max,[s0x,s0y]=P(sa,62),[s1x,s1y]=P(sa,92),[slx,sly]=P(sa,98);
+  $('spd').innerHTML=`<svg viewBox="0 0 200 190" aria-label="Speed"><path d="${arc(84,135,405)}" fill="none" style="stroke:var(--faint)" stroke-width="10"/>
+  <path id="spdarc" d="${arc(84,135,405)}" pathLength="100" fill="none" style="stroke:var(--cy)" stroke-width="10" stroke-dasharray="0 100"/>
+  <path d="${arc(90,135,sa)}" fill="none" style="stroke:var(--line2)" stroke-width="1"/>
+  ${t}<line x1="${s0x.toFixed(1)}" y1="${s0y.toFixed(1)}" x2="${s1x.toFixed(1)}" y2="${s1y.toFixed(1)}" style="stroke:var(--amb)" stroke-width="1.6"/>
+  <text x="${slx.toFixed(1)}" y="${(sly+2).toFixed(1)}" text-anchor="middle" font-size="6.5" style="fill:var(--amb)" font-weight="700">SCM</text>
+  <text id="spdn" x="100" y="108" text-anchor="middle" font-size="34" style="fill:var(--cy2)" font-weight="700">0</text>
+  <text x="100" y="124" text-anchor="middle" font-size="9" style="fill:var(--dim)" font-weight="600" letter-spacing="2">M/S</text>
+  <text id="spdq" x="100" y="150" text-anchor="middle" font-size="10" style="fill:var(--amb)" font-weight="700" letter-spacing="2"></text></svg>`;
+}
+
+/* ---------- ship and shield faces (generic hull, drawn fresh) ---------- */
+const FACES={f:[-125,-55],r:[-35,35],a:[55,125],l:[145,215]};
+const SP=(a,r)=>[r*Math.cos(a*Math.PI/180),r*Math.sin(a*Math.PI/180)];
+const sarc=(r,a0,a1)=>{const[x0,y0]=SP(a0,r),[x1,y1]=SP(a1,r);return`M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}`};
+$('ship').innerHTML=`<svg viewBox="-160 -160 320 320" aria-label="Shield faces">
+  <circle r="96" fill="none" style="stroke:var(--faint)" stroke-dasharray="2 4"/>
+  <circle r="60" fill="none" style="stroke:var(--faint)"/>
+  <line x1="-150" y1="0" x2="150" y2="0" style="stroke:var(--faint)"/><line x1="0" y1="-150" x2="0" y2="150" style="stroke:var(--faint)"/>
+  ${Object.entries(FACES).map(([k,[a,b]])=>`<path d="${sarc(118,a,b)}" style="stroke:var(--faint)" class="face"/><path id="F${k}" d="${sarc(118,a,b)}" class="face" style="stroke:var(--cy)"/>`).join('')}
+  <path id="hullshape" d="M0,-74 L11,-46 L15,-12 L50,14 L58,38 L22,34 L16,62 L6,56 L-6,56 L-16,62 L-22,34 L-58,38 L-50,14 L-15,-12 L-11,-46 Z" style="fill:var(--faint);stroke:var(--cy)" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M0,-58 L6,-38 L-6,-38 Z" style="fill:var(--cy)" opacity=".7"/>
+  <line x1="-40" y1="24" x2="-16" y2="10" style="stroke:var(--line2)"/><line x1="40" y1="24" x2="16" y2="10" style="stroke:var(--line2)"/>
+  ${Object.entries(FACES).map(([k,[a,b]])=>{const[x,y]=SP((a+b)/2,146);return`<text id="T${k}" x="${x.toFixed(1)}" y="${(y+5).toFixed(1)}" text-anchor="middle" font-size="15" style="fill:var(--cy2)" font-weight="700">100</text>`}).join('')}
+  <text x="0" y="-100" text-anchor="middle" font-size="9" style="fill:var(--dim)" font-weight="700" letter-spacing="2">FRONT</text>
+</svg>`;
+const prevF={};
+
+/* ---------- heading tape ---------- */
+const hsvg=document.createElementNS(NS,'svg');hsvg.setAttribute('viewBox','-300 0 600 60');hsvg.setAttribute('preserveAspectRatio','none');$('hdg').appendChild(hsvg);
+const CARD={0:'N',45:'NE',90:'E',135:'SE',180:'S',225:'SW',270:'W',315:'NW'};
+function drawHdg(h){
+  let t='';const k=600/110;
+  for(let d=Math.ceil((h-55)/5)*5;d<=h+55;d+=5){const n=((d%360)+360)%360,x=((d-h)*k).toFixed(1),maj=n%15===0;
+    t+=`<line x1="${x}" y1="${maj?30:38}" x2="${x}" y2="48" style="stroke:var(--cy)" stroke-opacity="${maj?.8:.4}"/>`;
+    if(maj)t+=`<text x="${x}" y="24" text-anchor="middle" font-size="${CARD[n]?15:12}" style="fill:${CARD[n]?'var(--cy2)':'var(--dim)'}" font-weight="700">${CARD[n]||String(n).padStart(3,'0')}</text>`}
+  t+=`<path d="M0,50 L-7,60 L7,60 Z" style="fill:var(--amb)"/><line x1="-300" y1="48" x2="300" y2="48" style="stroke:var(--line)"/>`;
+  hsvg.innerHTML=t;
+}
+
+/* ---------- buttons (only with ?buttons) ---------- */
+let view='',viewMode='auto',btnSet=null;const pend={};
+function buildBtns(set){
+  btnSet=set;const list=BTN[set];
+  $('btns').style.setProperty('--n',list.length);
+  $('btns').innerHTML=list.map(b=>`<button class="btn" id="B${b.id}" data-id="${b.id}"><div class="fill"></div><span>${b.t}</span><span class="st">${b.on?'—':'Hold'}</span></button>`).join('');
+  for(const el of $('btns').querySelectorAll('.btn'))wire(el,list.find(b=>b.id===el.dataset.id));
+}
+function wire(el,b){
+  let t0=0,raf=0;
+  const stop=()=>{cancelAnimationFrame(raf);t0=0;el.style.setProperty('--p',0)};
+  const tick=()=>{if(!t0)return;const p=(performance.now()-t0)/HOLD;el.style.setProperty('--p',Math.min(p,1));if(p>=1){stop();fire(b,el)}else raf=requestAnimationFrame(tick)};
+  const start=()=>{if(t0)return;t0=performance.now();raf=requestAnimationFrame(tick)};
+  el.addEventListener('pointerdown',e=>{if(e.button>0)return;e.preventDefault();el.setPointerCapture?.(e.pointerId);start()});
+  for(const ev of['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,stop);
+  el.addEventListener('pointerleave',e=>{if(!el.hasPointerCapture?.(e.pointerId))stop()});
+  el.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();start()}});
+  el.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')stop()});
+}
+function fire(b,el){
+  const before=b.on?!!b.on(S):null;
+  send(b.rig?{type:'rig',cmd:b.rig}:b.key?{type:'key',id:b.key}:{type:'action',action:b.a});
+  el.classList.remove('nochg');el.classList.add('sent');
+  pend[b.id]={before,until:performance.now()+1800};
+}
+function send(msg){
+  if(demo){setTimeout(()=>demoApply(msg),120+Math.random()*200);return}
+  if(ws&&ws.readyState===1)ws.send(JSON.stringify(msg));
+}
+addEventListener('contextmenu',e=>{if(!e.target.closest('#pick,#edbar,#insp'))e.preventDefault()});
+// the editor's tools sit in a small box; layout management folds away under Layouts…, and – hides the box
+$('edmorebtn').addEventListener('click',()=>{const m=$('edmore');m.hidden=!m.hidden;$('edmorebtn').setAttribute('aria-expanded',String(!m.hidden))});
+$('edmin').addEventListener('click',()=>{$('edbar').hidden=true;$('edshow').hidden=false});
+$('edshow').addEventListener('click',()=>{$('edbar').hidden=false;$('edshow').hidden=true});
+if(appCtl){
+  $('b-set').addEventListener('click',()=>window.chrome.webview.postMessage({type:'open',what:'setup'}));
+  $('b-lay').addEventListener('click',()=>window.chrome.webview.postMessage({type:'open',what:'edit'}));
+  addEventListener('keydown',e=>{if(e.key==='F11'){e.preventDefault();window.chrome.webview.postMessage({type:'fullscreen'})}});
+  // the pointer shows while you use it and hides again after 3 s
+  let hideT=0;addEventListener('pointermove',()=>{document.body.classList.add('mouse');clearTimeout(hideT);hideT=setTimeout(()=>document.body.classList.remove('mouse'),3000)});
+}
+
+/* ---------- touch: tap a gauge to act (one tap = one press; the panel never presses anything by itself) ---------- */
+const TAPS=[['#Ff,#Tf',{key:'shield_f'}],['#Fa,#Ta',{key:'shield_a'}],['#Fl,#Tl',{key:'shield_l'}],['#Fr,#Tr',{key:'shield_r'}],['#hullshape',{key:'shield_reset'}],
+  ['#tgim',{a:'v_weapon_gimbals_state_toggle'}],['#tstg',{a:'v_weapon_staggered_fire_toggle'}],['#Lgear',{a:'v_toggle_landing_system'}],['#Ldoors',{a:'v_toggle_all_doors'}],
+  ['#I0',{a:'v_ifcs_vector_decoupling_toggle'}],['#I1',{a:'v_ifcs_toggle_gforce_safety'}],['#I2',{a:'v_ifcs_toggle_esp'}],['#I3',{a:'v_ifcs_gravity_compensation_toggle'}],
+  ['#I4',{a:'v_ifcs_speed_limiter_toggle'}],['#I5',{a:'v_ifcs_proximity_assist_toggle'}],['#I7',{a:'v_lights'}],['#mode',{a:'v_master_mode_cycle'}]];
+const PWRTAP={Plant:'v_power_toggle',Eng:'v_power_toggle_thrusters',Shld:'v_power_toggle_shields',Emit:'v_power_toggle_shields',Wpn:'v_power_toggle_weapons'};
+function tapFor(el){
+  for(const[sel,t]of TAPS){const hit=el.closest(sel);if(hit)return[hit,t]}
+  const pw=el.closest('#pwr .pw');if(pw){const k=pw.lastChild.textContent;if(PWRTAP[k])return[pw,{a:PWRTAP[k]}]}
+  return null}
+if(touch){
+  let downEl=null;
+  document.addEventListener('pointerdown',e=>{downEl=edit||setupMode?null:tapFor(e.target)?.[0]||null});
+  document.addEventListener('pointerup',e=>{const r=tapFor(e.target);if(!r||r[0]!==downEl)return;downEl=null;const[el,t]=r;
+    send(t.key?{type:'key',id:t.key}:{type:'action',action:t.a});el.classList.remove('tapped');void el.getBoundingClientRect();el.classList.add('tapped')});
+  for(const[sel]of TAPS)for(const el of document.querySelectorAll(sel))el.classList.add('tap');
+}
+
+/* ---------- view tabs, dim ---------- */
+const tabs={auto:$('v-auto'),flight:$('v-flight'),foot:$('v-foot'),eva:$('v-eva')};
+viewMode=roV?'auto':(store.get('pd-view')||'auto');
+for(const[k,el]of Object.entries(tabs))el.addEventListener('click',()=>{viewMode=k;store.set('pd-view',k);render()});
+let bridgeDim=null;
+const DIMS=[100,70,45,25];let dimI=roV?0:+(store.get('pd-dim')||0)%DIMS.length;
+function dimClock(){const d=CFG.dim;if(!d||!d.from||!d.to)return 100;const m=t=>{const[h,mm]=String(t).split(':').map(Number);return h*60+(mm||0)};
+  const n=new Date(),c=n.getHours()*60+n.getMinutes(),a=m(d.from),b=m(d.to),inW=a<b?c>=a&&c<b:c>=a||c<b;return inW?clamp(+d.level||100,5,100):100}
+const applyDim=()=>{const lv=Math.min(bridgeDim??dimClock(),roV?100:DIMS[dimI]);const o=((1-lv/100)*.85).toFixed(3);if($('shade').style.opacity!==o)$('shade').style.opacity=o;$('dim').textContent='Dim '+DIMS[dimI]};
+$('dim').addEventListener('click',()=>{dimI=(dimI+1)%DIMS.length;store.set('pd-dim',dimI);applyDim()});
+applyDim();
+
+/* ---------- feed ---------- */
+const replay=q.has('replay');document.body.classList.toggle('replay',replay);
+let bridge=replay?null:q.get('bridge');
+if(!replay&&!bridge&&!q.has('demo')&&/^https?:$/.test(location.protocol)&&/^(localhost|[\d.]+|[^.]+|.+\.local|.+\.lan)$/.test(location.hostname))bridge=`ws://${location.host}/pit`;
+// ?app: the Starboard reads the game itself and hands frames straight to the page (no WebSocket)
+const appHost=window.chrome?.webview||null,appFeed=!replay&&!bridge&&q.has('app')&&!!appHost;
+const demo=!bridge&&!replay&&!appFeed;
+let ws=null,retry=1000,lastMsg=0,bstat='';
+function onFeed(m){
+  if(m&&m.type==='state'&&m.data&&typeof m.data==='object'){merge(S,m.data);lastMsg=performance.now()}
+  else if(m&&m.type==='status')bstat=String(m.status||'');
+  else if(m&&m.type==='dim')bridgeDim=m.level==null?null:clamp(+m.level||100,5,100);
+  else if(m&&m.type==='result')actResult(m);
+}
+function connect(){
+  if(appFeed){ws={readyState:1,send:t=>appHost.postMessage(JSON.parse(t))};appHost.addEventListener('message',e=>onFeed(e.data));appHost.postMessage({type:'feedHello'});return}
+  try{ws=new WebSocket(bridge)}catch{setTimeout(connect,retry);return}
+  ws.onopen=()=>{retry=1000;bstat='connected'};
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}onFeed(m)};
+  ws.onclose=()=>{bstat='';setTimeout(connect,retry);retry=Math.min(retry*2,5000)};
+  ws.onerror=()=>{try{ws.close()}catch{}};
+}
+// the game answers each button press; say so when it refused
+const ACTMSG={unknown_action:'The game does not know that action',map_inactive:'Not available right now',rate_limited:'Too fast: try again',hold_not_allowed:'That one cannot be held',filtered:'The game blocked that action',failed:'The game could not do that',disabled:'Game actions are off: see Settings',offline:'Not connected to the game',no_key:'Set a key for this in Settings > Keys',not_focused:'Star Citizen has to be the window in front',bad_key:'That key is not supported: pick another in Settings'};
+function actResult(m){if(!m||m.status==='ok')return;const t=ACTMSG[m.status]||String(m.message||m.status||'');if(t){tx('say',t);$('say').hidden=false;sayUntil=performance.now()+4000}}
+if(!demo)connect();
+$('sample').textContent=demo?'Sample data':replay?'Recorded session':'';
+
+/* ---------- demo feed: a 165 s loop of take-off, quantum, a fight, landing, a walk and an EVA ---------- */
+const D={t0:performance.now(),hdg:40,cmD:18,cmN:6,hull:1,sh:{f:1,a:1,l:1,r:1},h2:.86,qf:.74,o2:1,exp:Date.now()+38*60e3,lastHit:-1e9};
+function demoApply(m){
+  const s=S.ship,f=s.ifcs;
+  const map={v_lights:()=>s.lights=!s.lights,v_ifcs_vector_decoupling_toggle:()=>f.coupled=!f.coupled,v_ifcs_toggle_gforce_safety:()=>f.gsafe=!f.gsafe,
+    v_ifcs_toggle_esp:()=>f.esp=!f.esp,v_ifcs_speed_limiter_toggle:()=>f.limiter=!f.limiter,v_weapon_gimbals_state_toggle:()=>s.wpn.gimbalLocked=!s.wpn.gimbalLocked,
+    v_weapon_staggered_fire_toggle:()=>s.wpn.stagger=!s.wpn.stagger,toggleEquipHelmet:()=>S.player.helmet=!S.player.helmet,toggle_flashlight:()=>S.player.torch=!S.player.torch,
+    haptics_mute:()=>S.rig.hapticsMute=!S.rig.hapticsMute};
+  (map[m.action||m.cmd]||(()=>{}))();
+}
+function demoTick(){
+  const now=performance.now(),raw=((now-D.t0)/1000)%180,T=Math.max(0,raw-8),s=S.ship,w=Math.sin,Pl=S.player,E=S.env;
+  if(T<1){Object.assign(D,{sh:{f:1,a:1,l:1,r:1},hull:1,cmD:18,cmN:6,h2:.86,qf:.74,o2:1});Pl.health=1}
+  const fps=58+w(T*.7)*6;
+  S.debug={fps:Math.round(fps),frameMs:+(1000/fps).toFixed(1),gpuMs:+(11+w(T*.5)*2).toFixed(1),vramUsed:9.4+w(T*.1)*.4,vramTotal:16,ping:Math.round(42+w(T*.3)*8),loss:T>100&&T<104?1.6:0,serverFps:Math.round(26+w(T*.2)*4)};
+  merge(S.contract,{title:'Retrieve data drive',giver:'Shubin Interstellar',objective:T<130?'Recover the drive from the downed satellite near Daymar':'Deliver the drive to Shubin Mining SAL-2',done:T<130?1:2,total:3,expires:D.exp});
+  s.name='Sample ship';s.manufacturer='';s.scmMax=220;s.navMax=1250;
+  s.power={Plant:true,Eng:!(T>66&&T<80),Shld:true,Emit:true,Wpn:T>80&&T<115,Cool:true,Life:true,Grav:true,Sens:true};
+  S.qt={state:'idle',spool:0,calib:0,eta:null,dist:null,dest:''};
+  const A=s.ann;Object.assign(A,{pwr:'nominal',wpn:T>80&&T<115?'nominal':'off',thr:'nominal',shld:'nominal',cool:'nominal',qdrv:'nominal',radr:'nominal',prox:'off',hit:'off',misl:'off'});
+  Object.assign(s.ifcs,{coupled:true,gsafe:true,esp:true,gravcomp:true,limiter:false,prox:false,cruise:false});
+  s.wpn={preset:'Cruise',ready:0,total:6,gimbalLocked:false,stagger:false};
+  Pl.role='pilot';s.alt=null;s.atmo=null;s.gmax=null;
+  s.boost={reserve:clamp(.75+w(T*.5)*.25,0,1),output:0,engaged:false,critical:false};
+  if(T<40){S.game.regime='atmo';s.mode='SCM';s.speed=145+w(T*.4)*65;s.radarAlt=Math.max(4,(T<6?T*40:240+w(T*.25)*180));s.alt=320+s.radarAlt;s.atmo=1.12;s.vspeed=T<6?40:Math.cos(T*.25)*11;s.gload=1.2+Math.abs(w(T*.9))*2.1;s.gmax=3.3;
+    s.gear=T<3?'down':T<5?'moving':'up';s.doors='closed';D.hdg+=w(T*.2)*.9;s.ifcs.limiter=true;
+    if(T>20&&T<25)s.boost={reserve:.75-(T-20)*.1,output:.9,engaged:true,critical:false};
+    merge(S.loc,{body:'Hurston',zone:'Lorville outskirts',jurisdiction:'Hurston Dynamics',armistice:T<4})}
+  else if(T<60){s.mode='NAV';s.speed=Math.min(1220,220+(T-40)*60);s.radarAlt=T<50?1500+(T-40)*900:null;s.alt=T<50?1800+(T-40)*900:null;s.atmo=T<50?.6-(T-40)*.06:null;S.game.regime=T<50?'atmo':'space';
+    s.vspeed=T<50?120:0;s.gload=1.4;D.hdg+=.15;s.ifcs.cruise=T>45;merge(S.loc,{body:'Hurston',zone:T<50?'Upper atmosphere':'Hurston orbit',armistice:false})}
+  else if(T<80){S.game.regime='space';s.mode='NAV';s.radarAlt=null;s.vspeed=0;s.gload=1;D.qf=Math.max(.5,D.qf-.0006);
+    if(T<66){S.qt={state:'aligning',spool:clamp((T-60)/4,0,1),calib:clamp((T-61)/5,0,1),eta:null,dist:1.82e10,dest:'Daymar'};s.speed=40}
+    else{const u=(T-66)/14;S.qt={state:'traveling',spool:1,calib:1,eta:Math.round((80-T)*9),dist:1.82e10*(1-u)**2,dest:'Daymar'};s.speed=0}
+    merge(S.loc,{body:'Stanton',zone:'Quantum travel'})}
+  else if(T<115){S.game.regime='space';s.mode='SCM';s.speed=170+w(T*1.3)*45;s.radarAlt=null;s.vspeed=w(T*1.1)*20;s.gload=2+Math.abs(w(T*1.7))*3.8;s.gmax=5.9;D.hdg+=w(T*.9)*3;
+    if(T<83)S.qt={state:'cooldown',spool:0,calib:0,eta:null,dist:null,dest:''};
+    if(Math.random()<.06){const f='flar'[Math.floor(Math.random()*4)];D.sh[f]=Math.max(0,D.sh[f]-.12-Math.random()*.12);D.lastHit=now}
+    if(D.sh.f<.2&&Math.random()<.05)D.hull=Math.max(.42,D.hull-.03);
+    s.wpn={preset:'Full guns',ready:T>98&&T<101?4:6,total:6,gimbalLocked:false,stagger:T>105};
+    if(now-D.lastHit<1500)A.hit='major_flash';
+    if(Object.values(D.sh).some(v=>v<.25))A.shld='minor_flash';
+    if(T>95&&T<100)A.misl='major_flash';if(T>104&&T<108)A.prox='minor_flash';
+    if(T>88&&T<93)s.boost={reserve:.8-(T-88)*.14,output:1,engaged:true,critical:T>91.5};
+    if(T>96&&T<99&&Math.random()<.1)D.cmD=Math.max(0,D.cmD-1);if(T>99&&T<100&&Math.random()<.2)D.cmN=Math.max(0,D.cmN-1);
+    merge(S.loc,{body:'Daymar',zone:'Low orbit',armistice:false})}
+  else if(T<130){S.game.regime='atmo';s.mode='SCM';const u=(T-115)/15;s.speed=Math.max(0,90*(1-u));s.radarAlt=Math.max(0,600*(1-u));s.alt=s.radarAlt+410;s.atmo=0;s.vspeed=u<1?-40*(1-u):0;s.gload=1.1;
+    s.gear=u<.3?'up':u<.45?'moving':'down';s.doors=u>.9?'moving':'closed';s.ifcs.prox=true;merge(S.loc,{body:'Daymar',zone:'Shubin Mining SAL-2',armistice:true})}
+  else if(T<145){S.game.regime='onfoot';s.speed=0;s.vspeed=0;s.radarAlt=0;s.doors='open';s.gear='down';merge(S.loc,{body:'Daymar',zone:'Shubin Mining SAL-2',jurisdiction:'UEE',armistice:true});
+    const u=(T-130)/15;Object.assign(E,{radiation:.02,extTemp:21,breathable:true,gravity:1,pressure:1013,lightAmp:false});D.o2=Math.min(1,D.o2+.01);
+    Object.assign(Pl,{health:1-u*.06,hunger:.32+u*.04,thirst:.41+u*.06,heartRate:Math.round(78+w(T*2)*8),temp:37})}
+  else{S.game.regime='eva';const u=(T-145)/20;merge(S.loc,{body:'Daymar',zone:'Orbital debris field',jurisdiction:'UEE',armistice:false});
+    D.o2=Math.max(0,D.o2-.0016);Object.assign(E,{radiation:.12+u*.5,extTemp:-140,breathable:false,gravity:0,pressure:0,lightAmp:u>.5});
+    Object.assign(Pl,{heartRate:Math.round(96+u*28+w(T*3)*5),temp:36})}
+  if(T<130)Object.assign(E,{radiation:null,extTemp:null,breathable:null,gravity:null,pressure:null});
+  Pl.o2=D.o2;Pl.uec=1248350+(T>=154?42500:0);
+  if(T>=150)S.contract.done=3;
+  if(T>=154)S.contract={title:'',giver:'',objective:'',done:null,total:null,expires:null};
+  s.landed=raw<8||(T>=128&&T<130);s.doorsLocked=raw>5.5&&raw<8;S.game.state=raw>=173?'menu':'flight';
+  if(raw<8){S.game.regime='atmo';s.mode='SCM';s.speed=0;s.vspeed=0;s.radarAlt=1;s.alt=321;s.gear='down';s.gload=1;s.gmax=null;S.qt.state='off';
+    const on=k=>raw>k;s.power={Plant:on(1),Eng:on(3),Shld:on(4),Emit:on(4),Wpn:false,Cool:on(2),Life:on(1.5),Grav:on(1.5),Sens:on(2.5)};
+    for(const k in s.ann)s.ann[k]=raw>2?(['prox','hit','misl'].includes(k)?'off':'nominal'):'off';
+    s.doors=raw<4.5?'open':raw<5.5?'moving':'closed';s.lights=raw>6.5;merge(S.loc,{body:'Hurston',zone:'Lorville, Teasa Spaceport',jurisdiction:'Hurston Dynamics',armistice:true})}
+  if(raw>=173){S.game.regime='unknown'}
+  for(const k in D.sh)if(!(T>80&&T<115&&Math.random()<.3))D.sh[k]=Math.min(1,D.sh[k]+.004);
+  D.h2=Math.max(.12,D.h2-.00012*(s.speed/200));
+  s.heading=((D.hdg%360)+360)%360;s.shields={...D.sh};s.hull=D.hull;s.cm={decoy:D.cmD,noise:D.cmN};
+  s.fuel={h2:D.h2,qt:D.qf};
+  lastMsg=now;
+}
+
+/* ---------- helpers ---------- */
+function drawPower(id,power){
+  const box=$(id),pw=Object.entries(power||{}).map(([k,v])=>[k,Array.isArray(v)?v:[v?1:0,1]]);
+  const key=pw.map(([k,[,m]])=>k+m).join();
+  if(box.dataset.k!==key){box.dataset.k=key;box.innerHTML=pw.map(()=>`<div class="pw"><div class="pips"></div><span class="lbl"></span></div>`).join('');
+    [...box.querySelectorAll('.pw')].forEach((el,i)=>{el.lastChild.textContent=pw[i][0];el.firstChild.innerHTML='<i></i>'.repeat(Math.max(1,pw[i][1][1]|0))})}
+  [...box.querySelectorAll('.pips')].forEach((c,i)=>[...c.children].forEach((p,j)=>p.classList.toggle('on',j<pw[i][1][0])));
+}
+const setBar=(id,v,warn)=>{const el=$(id);el.firstElementChild.style.width=pct(v)+'%';el.classList.toggle('amb',warn==='amb');el.classList.toggle('red',warn==='red')};
+const tx=(id,v)=>{const el=$(id);const s=String(v);if(el.textContent!==s)el.textContent=s};
+const cls=(id,c)=>{const el=$(id);if(el.className!==c)el.className=c};
+const f0=v=>v==null||isNaN(v)?'—':Math.round(v).toLocaleString('en-GB');
+const mmss=s=>{if(s==null||isNaN(s))return'—';s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+const dist=m=>m==null?'—':m>=1e9?(m/1e9).toFixed(m>=1e10?1:2)+' Gm':m>=1e6?(m/1e6).toFixed(1)+' Mm':m>=1e3?(m/1e3).toFixed(1)+' km':Math.round(m)+' m';
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const REG={atmo:'Atmosphere',space:'Space',onfoot:'On foot',eva:'EVA',unknown:'—'};
+const o2hist=[];
+
+/* ---------- callouts, pit lighting, session log, recorder ---------- */
+let o2est=null,lastHitT=-1e9,sayUntil=0,lightKey='',offSince=0,prevS=null,lastSense=performance.now(),saveT=0,sess=null;
+const FN={f:'front',a:'aft',l:'left',r:'right'};
+const ARM={};
+const edge=(k,on,off)=>{if(ARM[k]===undefined){ARM[k]=!on;return false}if(on&&ARM[k]){ARM[k]=false;return true}if(off)ARM[k]=true;return false};
+const synth='speechSynthesis' in window?window.speechSynthesis:null;
+let voice=null;
+/* voice settings: config.js, then whatever was chosen on the editor's Voice page (saved in the profile) */
+const VOX=Object.assign({pitch:1,tone:true,persona:'standard',pack:'',packExt:'mp3'},CFG.voice,(()=>{try{return JSON.parse(store.get('pd-voice')||'null')||{}}catch{return{}}})());
+const VGROUPS={missile:'Missile',shields:'Shields failing',hull:'Hull damage',fuel:'Fuel low',quantum:'Quantum ready and arrival',o2:'Oxygen time',radiation:'Radiation',
+  armistice:'Armistice zone',crime:'Crime stat',contract:'Objectives and contracts',preflight:'Pre-flight complete',gauge:'Your gauge callouts'};
+/* ---------- voice personalities: original lines in a few styles; {face} {dest} {n} {label} are filled in ---------- */
+const LINES_STD={shields:'Shields failing, {face}',hull50:'Hull at fifty percent',hull25:'Hull critical',missile:'Missile, missile',h2:'Hydrogen low',qtfuel:'Quantum fuel low',
+  qtready:'Quantum ready',arrive:'Arriving, {dest}',qtdone:'Quantum travel complete',o2_5:'Oxygen, five minutes',o2_2:'Oxygen, two minutes',o2_1:'Oxygen, one minute',
+  rad3:'Radiation warning',rad7:'Radiation danger, leave the area',armIn:'Entering armistice zone',armOut:'Leaving armistice zone',crime:'Crime stat {n}',
+  objective:'Objective complete',contract:'Contract complete',preflight:'Pre-flight complete',glow:'{label} low',ghigh:'{label} high'};
+const DEADPAN={shields:["Shields are packing up on the {face}. Thought I'd mention it.","{face} shields going. Not ideal, that."],
+  hull50:["Hull's at fifty percent. Half a ship, basically.","Fifty percent hull. Glass half full, if you like."],hull25:["Hull critical. I'd start thinking about the escape pod.","Hull's nearly gone. Just saying."],
+  missile:["Missile. Big pointy one. Coming at us.","There's a missile. You might want to do something about that."],h2:["Hydrogen's getting low. We'll be walking soon."],
+  qtfuel:["Quantum fuel's low. Long way to push."],qtready:["Quantum drive's ready. Off you go then.","Quantum's spooled. Whenever you like."],
+  arrive:["Here we are. {dest}. Try not to break anything.","{dest}. We made it. Amazing really."],qtdone:["We've stopped. Somewhere. Probably the right place."],
+  o2_5:["Five minutes of oxygen left. Then it all gets a bit breathless."],o2_2:["Two minutes of air. I'd head back, personally."],o2_1:["One minute of oxygen. That's your one minute warning. Literally."],
+  rad3:["Bit of radiation about. Nothing a lead vest won't fix."],rad7:["Radiation's properly high now. Glowing isn't a good look. Leave."],
+  armIn:["Armistice zone. No shooting. Behave."],armOut:["Out of armistice. Anything goes again."],crime:["Crime stat {n}. Congratulations, you're wanted."],
+  objective:["Objective done. Look at you."],contract:["Contract complete. Money in the bank."],preflight:["Pre-flight's done. Everything's switched on. Probably."],
+  glow:["{label}'s getting low."],ghigh:["{label}'s high. Thought you should know."]};
+const PERSONAS={
+  standard:{l:'Standard',sex:'f',acc:'en-GB',pitch:1,rate:1,lines:{}},
+  deadpanM:{l:'Deadpan ship computer (male)',sex:'m',acc:'en-GB',pitch:.9,rate:.92,lines:DEADPAN},
+  deadpanF:{l:'Deadpan ship computer (female)',sex:'f',acc:'en-GB',pitch:1,rate:.95,lines:DEADPAN},
+  computer:{l:'Starship computer',sex:'f',acc:'en-US',pitch:1.05,rate:.92,lines:{shields:'Warning. Shield failure, {face} quadrant.',hull50:'Hull integrity at fifty percent.',
+    hull25:'Warning. Hull integrity critical.',missile:'Warning. Incoming missile.',h2:'Hydrogen reserves low.',qtfuel:'Quantum fuel reserves low.',qtready:'Quantum drive ready.',
+    arrive:'Arriving at {dest}.',qtdone:'Quantum travel complete.',o2_5:'Oxygen reserves at five minutes.',o2_2:'Warning. Oxygen reserves at two minutes.',o2_1:'Warning. Oxygen reserves at one minute.',
+    rad3:'Caution. Elevated radiation detected.',rad7:'Warning. Dangerous radiation levels. Recommend immediate departure.',armIn:'Entering armistice zone. Weapons restricted.',
+    armOut:'Leaving armistice zone.',crime:'Notice. Crime stat level {n}.',objective:'Objective complete.',contract:'Contract complete.',preflight:'All required systems online. Ready for departure.',
+    glow:'Warning. {label} low.',ghigh:'Warning. {label} high.'}},
+  testai:{l:'Sarcastic test AI',sex:'f',acc:'en-US',pitch:1.35,rate:.88,lines:{shields:["Your {face} shields are failing. I'm sure that's fine.","The {face} shield is collapsing. Fascinating. Keep doing that."],
+    hull50:["Hull at fifty percent. You're doing remarkably badly.","Half your hull is gone. I'm recording this for later."],hull25:["Hull critical. I'll be sure to note how brave you were."],
+    missile:["A missile is approaching. Don't let me distract you.","Missile. I'd move, but I'm not the one in the ship."],h2:["Hydrogen low. Planning ahead was optional, apparently."],
+    qtfuel:["Quantum fuel is low. Another excellent decision."],qtready:["Quantum drive ready. Try to aim it at something this time."],arrive:["Arriving at {dest}. Against all expectations."],
+    qtdone:["Quantum travel complete. You survived. Noted."],o2_5:["Five minutes of oxygen remain. Breathe slower. Or less."],o2_2:["Two minutes of oxygen. This would be a good time to panic."],
+    o2_1:["One minute of oxygen. I'll miss you. Statistically."],rad3:["Radiation detected. It's mostly harmless. Mostly."],rad7:["Lethal radiation. Stay if you like. I'm not your mother."],
+    armIn:["Armistice zone. You can't shoot anyone here. I checked."],armOut:["Leaving armistice. Do try to behave anyway."],crime:["Crime stat {n}. Your record is truly something."],
+    objective:["Objective complete. Even you got there."],contract:["Contract complete. Here is your reward: more work."],preflight:["Pre-flight complete. Every system working. Except, possibly, the pilot."],
+    glow:["{label} is low. As predicted."],ghigh:["{label} is high. Wonderful."]}},
+  smug:{l:'Smug AI',sex:'m',acc:'en-US',pitch:1.1,rate:1.1,lines:{shields:["Your {face} shields are toast, monkey.","{face} shields failing. I'd say I told you so, but you never listen."],
+    hull50:["Hull at fifty percent. Half a ship. Still more than you deserve."],hull25:["Hull critical. Want me to start writing your eulogy?"],
+    missile:["Missile inbound, monkey. Try dodging. It's like walking, but sideways.","Missile! Shocking, I know. Move!"],h2:["Hydrogen's low. Ships need fuel. Who knew? Not you."],
+    qtfuel:["Quantum fuel low. Genius-level planning, as usual."],qtready:["Quantum drive ready. You may now press the big button, monkey."],
+    arrive:["{dest}. You're welcome. I did all the hard maths."],qtdone:["Out of quantum. Try to contain your gratitude."],o2_5:["Five minutes of air left. Maybe find somewhere with, you know, atmosphere."],
+    o2_2:["Two minutes of oxygen, monkey. Clock's ticking."],o2_1:["One minute of air! Move it!"],rad3:["Radiation. Your squishy cells won't like that."],
+    rad7:["That's lethal radiation. Out. Now. I mean it."],armIn:["Armistice zone. Guns away, cowboy."],armOut:["Armistice over. Try not to start a war."],
+    crime:["Crime stat {n}. Smooth. Real smooth."],objective:["Objective done. Even a monkey gets lucky."],contract:["Contract complete. Ka-ching."],
+    preflight:["Pre-flight done. Everything's on. I checked twice, since you won't."],glow:["{label}'s low, monkey."],ghigh:["{label}'s high. Do something."]}},
+  pilot:{l:'Wingman (short and sharp)',sex:'m',acc:'en-US',pitch:1,rate:1.2,lines:{shields:'{face} shields failing!',hull50:'Hull fifty!',hull25:'Hull critical, get out!',
+    missile:'Missile, missile, break!',h2:'Bingo hydrogen.',qtfuel:'Quantum fuel low.',qtready:'QT ready.',arrive:'On station, {dest}.',qtdone:'Out of QT.',o2_5:'Five minutes O2.',
+    o2_2:'Two minutes O2!',o2_1:'One minute O2!',rad3:'Rads rising.',rad7:'Rads critical, bug out!',armIn:'Armistice. Weapons safe.',armOut:'Weapons free.',
+    crime:"You're wanted. CS {n}.",objective:'Objective done.',contract:'Mission complete.',preflight:'Systems green. Ready to launch.',glow:'{label} low!',ghigh:'{label} high!'}},
+  butler:{l:'Butler',sex:'m',acc:'en-GB',pitch:.95,rate:.9,lines:{shields:'Forgive the intrusion, but the {face} shields appear to be failing.',hull50:'The hull is at half strength, if I may say so.',
+    hull25:'I regret to report the hull is in a critical state.',missile:'Begging your pardon, but there is a missile approaching.',h2:'Hydrogen is running rather low.',
+    qtfuel:'Quantum fuel is running low.',qtready:'The quantum drive is ready when you are.',arrive:'We have arrived at {dest}.',qtdone:'Quantum travel is complete.',
+    o2_5:'Five minutes of oxygen remain.',o2_2:"Only two minutes of oxygen remain, I'm afraid.",o2_1:'One minute of oxygen. Do hurry.',rad3:'The radiation here is rather elevated.',
+    rad7:'I must insist we leave. The radiation is dangerous.',armIn:'We are entering an armistice zone.',armOut:'We have left the armistice zone.',
+    crime:"Your crime stat is now {n}, I'm sorry to say.",objective:'Objective complete. Well done.',contract:'Contract complete. Splendid.',preflight:'All systems ready for departure.',
+    glow:'{label} is low.',ghigh:'{label} is high.'}}
+};
+const MALE=/\b(Ryan|George|Thomas|Alfie|Elliot|Oliver|Noah|Guy|David|Mark|Andrew|Christopher|Eric|Brian|Roger|Steffan|Davis|Tony|Jason|Daniel|Arthur|James)\b/i;
+const FEMALE=/\b(Sonia|Libby|Hazel|Maisie|Bella|Abbi|Olivia|Susan|Aria|Jenny|Zira|Michelle|Ava|Emma|Ana|Sara|Nancy|Jane|Kate|Serena|Martha|Samantha)\b/i;
+function lineText(id,v){const P=PERSONAS[VOX.persona]||PERSONAS.standard;let t=P.lines[id]??LINES_STD[id]??id;if(Array.isArray(t))t=t[Math.floor(Math.random()*t.length)];
+  return t.replace(/\{(\w+)\}/g,(_,k)=>v?.[k]??'').replace(/^\w/,c=>c.toUpperCase())}
+const pickVoice=()=>{const vs=synth?.getVoices()||[],P=PERSONAS[VOX.persona]||PERSONAS.standard,acc=P.acc||VOX.lang,sx=P.sex==='m'?MALE:FEMALE,nat=v=>/natural|online/i.test(v.name);
+  voice=(VOX.name&&(vs.find(v=>v.name===VOX.name)||vs.find(v=>v.name.includes(VOX.name))))||vs.find(v=>v.lang===acc&&sx.test(v.name)&&nat(v))||vs.find(v=>v.lang===acc&&sx.test(v.name))
+    ||vs.find(v=>/^en/i.test(v.lang)&&sx.test(v.name)&&nat(v))||vs.find(v=>/^en/i.test(v.lang)&&sx.test(v.name))||vs.find(v=>v.lang===acc)||vs.find(v=>/^en/i.test(v.lang))||null};
+let actx=null;
+function tone(urgent){try{actx??=new (window.AudioContext||window.webkitAudioContext)();const t=actx.currentTime;
+  (urgent?[880,660,880,660]:[740,988]).forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;
+    const t0=t+i*.13;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.18*clamp(+VOX.volume,0,1),t0+.015);g.gain.linearRampToValueAtTime(0,t0+.11);
+    o.connect(g).connect(actx.destination);o.start(t0);o.stop(t0+.12)})}catch{}}
+function speak(text,urgent){if(!synth)return;
+  try{if(VOX.tone)tone(urgent);const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.lang=voice?.lang||VOX.lang;u.rate=+VOX.rate||1;u.pitch=+VOX.pitch||1;u.volume=clamp(+VOX.volume,0,1);
+    setTimeout(()=>synth.speak(u),VOX.tone?(urgent?520:280):0)}catch{}}
+if(synth){pickVoice();synth.addEventListener?.('voiceschanged',pickVoice)}
+const lastSaid={};
+function say(key,id,v,cool=15000){
+  const text=lineText(id,v),t=Date.now(),ck=key+id+(v?JSON.stringify(v):'');if(lastSaid[ck]&&t-lastSaid[ck]<cool)return;lastSaid[ck]=t;
+  tx('say',text);$('say').hidden=false;sayUntil=performance.now()+5000;
+  if(!VOX.on||replay||edit||(VOX.off||[]).includes(key))return;
+  voiceOut(id,text,['missile','hull','o2','radiation','shields'].includes(key));
+}
+/* a sound pack (your own recordings) wins; anything missing from it is spoken by the voice */
+function voiceOut(id,text,urgent){
+  if(VOX.pack){const a=new Audio(`voices/${encodeURIComponent(VOX.pack)}/${id}.${VOX.packExt||'mp3'}`);a.volume=clamp(+VOX.volume,0,1);
+    let fell=false;const fb=()=>{if(!fell){fell=true;speak(text,urgent)}};a.addEventListener('error',fb);
+    if(VOX.tone)tone(urgent);setTimeout(()=>a.play().catch(fb),VOX.tone?(urgent?520:280):0);return}
+  speak(text,urgent);
+}
+const PF=[
+  ['Power plant',s=>s.ship.power.Plant,1],['Life support',s=>s.ship.power.Life,1],['Coolers',s=>s.ship.power.Cool,1],['Thrusters',s=>s.ship.power.Eng,1],
+  ['Shields',s=>s.ship.power.Shld,1],['Doors closed',s=>s.ship.doors==='closed',1],['Doors locked',s=>s.ship.doorsLocked,0],['Hull above 90%',s=>s.ship.hull>=.9,0],
+  ['Hydrogen above 30%',s=>s.ship.fuel.h2>=.3,0],['Quantum fuel above 30%',s=>s.ship.fuel.qt>=.3,0],['Lights',s=>s.ship.lights,2],['Weapons powered',s=>s.ship.power.Wpn,2]];
+$('pflist').innerHTML=PF.map(([l],i)=>`<div class="ck" id="ck${i}"><i></i><span>${l}</span><small id="cks${i}"></small></div>`).join('');
+let pfDone=false,pfShown=false;
+function pfWant(){const s=S.ship,reg=S.game.regime;if(!CFG.preflight.on)return false;
+  if(reg!=='atmo'&&reg!=='space'){pfDone=false;pfShown=false;return false}
+  if(S.player.role&&S.player.role!=='pilot')return false;
+  if(!(s.landed&&(s.speed||0)<3)){if(pfShown)pfDone=true;return false}
+  if(pfDone)return false;pfShown=true;return true}
+const newSess=()=>({id:Date.now(),start:Date.now(),end:null,uec0:null,uec:null,contracts:0,objectives:0,flown:0,qtJumps:0,qtDist:0,maxG:0,hits:0,deaths:0,ended:false});
+function saveSess(){if(!sess||replay)return;let a=[];try{a=JSON.parse(store.get('pd-sessions')||'[]')}catch{}a=a.filter(x=>x.id!==sess.id);a.unshift(sess);store.set('pd-sessions',JSON.stringify(a.slice(0,20)))}
+function showSummary(x){
+  const du=x.uec!=null&&x.uec0!=null?x.uec-x.uec0:null,hm=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const cells=[['Session',mmss((x.end-x.start)/1000)],['Time flown',mmss(x.flown)],['aUEC',du==null?'—':(du>=0?'+':'')+f0(du)],['Contracts',x.contracts],['Objectives',x.objectives],
+    ['Quantum jumps',x.qtJumps],['Quantum distance',dist(x.qtDist)],['Peak G',x.maxG.toFixed(1)],['Hits taken',x.hits],['Deaths',x.deaths]];
+  $('sumgrid').innerHTML=cells.map(([l,v])=>`<div><div class="lbl">${l}</div><span class="num big">${esc(v)}</span></div>`).join('');
+  tx('sumwhen',`${hm(x.start)} to ${hm(x.end)}`);$('sum').hidden=false}
+function lightFor(now){const s=S.ship,reg=S.game.regime,inShip=reg==='atmo'||reg==='space',sh=s.shields||{};
+  if(inShip&&/^major/.test(s.ann?.misl||''))return'missile';
+  if(inShip&&now-lastHitT<1200)return'hit';
+  if(inShip&&['f','a','l','r'].some(k=>(sh[k]??1)<.15))return'shields';
+  if(reg==='eva')return S.env.radiation>=.3||(o2est!=null&&o2est<120)?'hazard':'eva';
+  if(reg==='onfoot')return S.env.radiation>=.3||S.env.breathable===false?'hazard':'idle';
+  if(S.qt.state==='aligning'||S.qt.state==='traveling')return'quantum';
+  if(inShip&&now-lastHitT<30000)return'combat';
+  if(inShip&&(s.landed||s.gear==='down'))return'landed';
+  return'idle'}
+function lights(now){const k=lightFor(now);if(k===lightKey)return;lightKey=k;if(replay)return;
+  const W=CFG.lights.wled||{},H=CFG.lights.hue||{};
+  for(const host of[].concat(W.host||[]))if(host&&W.presets?.[k]!=null)fetch(`http://${host}/win&PL=${encodeURIComponent(W.presets[k])}`,{mode:'no-cors'}).catch(()=>{});
+  if(H.bridge&&H.user&&H.states?.[k])fetch(`http://${H.bridge}/api/${encodeURIComponent(H.user)}/groups/${encodeURIComponent(H.group)}/action`,{method:'PUT',body:JSON.stringify(H.states[k])}).catch(()=>{});
+}
+/* recorder: snapshots in this browser profile's IndexedDB, newest sessions kept */
+const REC={db:null,buf:[],sid:null,lastT:0,flushT:0,where:''};
+const idb=()=>new Promise(res=>{try{const r=indexedDB.open('pit-recorder',1);r.onupgradeneeded=()=>{const db=r.result;db.createObjectStore('sessions',{keyPath:'id'});db.createObjectStore('frames',{autoIncrement:true}).createIndex('sid','sid')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch{res(null)}});
+const recording=CFG.record.on&&!replay&&(!demo||q.has('record'));
+const dbReady=recording||replay?idb():Promise.resolve(null);
+function recPrune(){const db=REC.db;if(!db)return;const g=db.transaction('sessions').objectStore('sessions').getAll();
+  g.onsuccess=()=>{const old=g.result.sort((a,b)=>b.id-a.id).slice(Math.max(1,CFG.record.keep|0));if(!old.length)return;
+    const tx2=db.transaction(['sessions','frames'],'readwrite');for(const o of old){tx2.objectStore('sessions').delete(o.id);
+      const c=tx2.objectStore('frames').index('sid').openCursor(IDBKeyRange.only(o.id));c.onsuccess=()=>{const cur=c.result;if(cur){cur.delete();cur.continue()}}}}}
+function recFlush(){const db=REC.db;if(!db||!REC.buf.length||!sess)return;const b=REC.buf;REC.buf=[];
+  try{const t=db.transaction(['frames','sessions'],'readwrite');const f=t.objectStore('frames');for(const x of b)f.put(x);
+    t.objectStore('sessions').put({id:sess.id,start:sess.start,end:Date.now(),where:REC.where})}catch{}}
+function recTick(now){if(!REC.db||!sess)return;
+  if(REC.sid!==sess.id){recFlush();REC.sid=sess.id;recPrune()}
+  if(now-REC.lastT>=1000/(+CFG.record.hz||2)){REC.lastT=now;REC.where=[S.loc.body,S.loc.zone].filter(Boolean).join(' › ');REC.buf.push({sid:sess.id,t:Date.now(),s:JSON.stringify(S)})}
+  if(now-REC.flushT>5000){REC.flushT=now;recFlush()}}
+if(recording)dbReady.then(db=>{REC.db=db});
+addEventListener('pagehide',()=>{recFlush();saveSess()});
+/* replay */
+const RP={frames:[],pos:0,play:false,speed:1};let rpLast=performance.now();
+const rpList=()=>new Promise(r=>{if(!REC.db)return r([]);const g=REC.db.transaction('sessions').objectStore('sessions').getAll();g.onsuccess=()=>r(g.result.sort((a,b)=>b.id-a.id));g.onerror=()=>r([])});
+const rpLoad=id=>new Promise(r=>{const out=[];if(!REC.db)return r(out);const c=REC.db.transaction('frames').objectStore('frames').index('sid').openCursor(IDBKeyRange.only(id));c.onsuccess=()=>{const cur=c.result;if(cur){out.push([cur.value.t,cur.value.s]);cur.continue()}else r(out)};c.onerror=()=>r(out)});
+const rpDur=()=>RP.frames.length?RP.frames[RP.frames.length-1][0]-RP.frames[0][0]:0;
+function rpSet(frames){RP.frames=frames.filter(f=>Array.isArray(f)&&typeof f[0]==='number').sort((a,b)=>a[0]-b[0]);RP.pos=0;RP.play=RP.frames.length>0;tx('rpplay',RP.play?'Pause':'Play');prevS=null;rpApply()}
+function rpApply(){const F=RP.frames;if(!F.length)return;const t=F[0][0]+RP.pos;let lo=0,hi=F.length-1;
+  while(lo<hi){const m=(lo+hi+1)>>1;if(F[m][0]<=t)lo=m;else hi=m-1}
+  if(RP.at!==lo){RP.at=lo;const v=F[lo][1];try{merge(S,typeof v==='string'?JSON.parse(v):v)}catch{}}
+  lastMsg=performance.now();const d=rpDur();$('rppos').value=d?Math.round(RP.pos/d*1000):0;tx('rptime',`${mmss(RP.pos/1000)} / ${mmss(d/1000)}`)}
+function replayTick(){const now=performance.now(),dt=now-rpLast;rpLast=now;if(!RP.frames.length)return;
+  if(RP.play){RP.pos=Math.min(rpDur(),RP.pos+dt*RP.speed);if(RP.pos>=rpDur()){RP.play=false;tx('rpplay','Play')}}rpApply()}
+const clockNow=()=>replay&&RP.frames.length?RP.frames[0][0]+RP.pos:Date.now();
+if(replay){$('rp').hidden=false;
+  dbReady.then(async db=>{REC.db=db;const list=await rpList();
+    $('rpsel').innerHTML=list.length?list.map(x=>`<option value="${x.id}">${esc(new Date(x.start).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}))} · ${esc(x.where||'')} · ${mmss((x.end-x.start)/1000)}</option>`).join(''):'<option value="">No recordings yet: import a file</option>';
+    const w=q.get('replay'),id=w&&w!=='last'?+w:list[0]?.id;if(id){$('rpsel').value=String(id);rpSet(await rpLoad(id))}});
+  $('rpsel').addEventListener('change',async e=>{if(e.target.value)rpSet(await rpLoad(+e.target.value))});
+  $('rpplay').addEventListener('click',()=>{if(RP.pos>=rpDur())RP.pos=0;RP.play=!RP.play;tx('rpplay',RP.play?'Pause':'Play')});
+  $('rpspd').addEventListener('change',e=>{RP.speed=+e.target.value||1});
+  $('rppos').addEventListener('input',e=>{RP.pos=rpDur()*e.target.value/1000;RP.at=-1;rpApply()});
+  $('rpexp').addEventListener('click',()=>{if(!RP.frames.length)return;const d=new Date(RP.frames[0][0]),p2=n=>String(n).padStart(2,'0');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'spacesimpit-recording',version:1,frames:RP.frames})],{type:'application/json'}));
+    a.download=`pit-recording-${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.json`;document.body.append(a);a.click();a.remove()});
+  $('rpimp').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const j=JSON.parse(t);if(!Array.isArray(j.frames))throw 0;RP.at=-1;rpSet(j.frames)}).catch(()=>tx('rptime','That is not a recording file'))});
+}
+/* every tick: work out events from what changed */
+function sense(){
+  const now=performance.now(),dt=Math.min(1,(now-lastSense)/1000);lastSense=now;
+  const s=S.ship,reg=S.game.regime,inShip=reg==='atmo'||reg==='space',p=S.player,K=S.contract;
+  const stale=!demo&&!replay&&now-lastMsg>2500;
+  const isLive=!stale&&S.game.state!=='menu'&&S.game.state!=='loading'&&reg!=='unknown'&&(demo||replay||ws?.readyState===1);
+  if(isLive){offSince=0;if(!sess||sess.ended){sess=newSess();prevS=null;$('sum').hidden=true}}
+  else if(sess&&!sess.ended){if(!offSince)offSince=now;if(now-offSince>(demo||replay?3000:30000)){sess.ended=true;sess.end=Date.now();recFlush();saveSess();showSummary(sess)}}
+  applyDim();
+  if(!isLive||!sess){prevS=null;return}
+  const P=prevS;prevS=JSON.parse(JSON.stringify({ship:{shields:s.shields,hull:s.hull},qt:S.qt,loc:S.loc,contract:K,player:{health:p.health}}));
+  recTick(now);
+  if(!P)return lights(now);
+  const sh=s.shields||{},F4=['f','a','l','r'],minK=F4.reduce((a,k)=>(sh[k]??1)<(sh[a]??1)?k:a,'f'),minF=sh[minK]??1;
+  const hitNow=/^major/.test(s.ann?.hit||'')||F4.some(k=>(sh[k]??1)<(P.ship.shields?.[k]??1)-.02)||s.hull<P.ship.hull-.005;
+  if(inShip&&hitNow){if(now-lastHitT>1500)sess.hits++;lastHitT=now}
+  if(inShip&&edge('shields',minF<.15,minF>.4))say('shields','shields',{face:FN[minK]});
+  if(inShip&&edge('hull50',s.hull<.5,s.hull>.6))say('hull','hull50');
+  if(inShip&&edge('hull25',s.hull<.25,s.hull>.35))say('hull','hull25',null,4000);
+  const misl=/^major/.test(s.ann?.misl||'');if(edge('misl',misl,!misl))say('missile','missile',null,5000);
+  if(inShip&&edge('h2',s.fuel.h2<.2,s.fuel.h2>.3))say('fuel','h2');
+  if(inShip&&edge('qtf',s.fuel.qt<.2,s.fuel.qt>.3))say('fuel','qtfuel');
+  const Q=S.qt,PQ=P.qt;
+  if(edge('qtready',Q.state==='aligning'&&Q.calib>=.999,Q.state!=='aligning'))say('quantum','qtready');
+  if(PQ.state==='traveling'&&Q.state!=='traveling'){sess.qtJumps++;say('quantum',PQ.dest?'arrive':'qtdone',{dest:PQ.dest})}
+  if(Q.state==='traveling'&&PQ.dist!=null&&Q.dist!=null&&PQ.dist>Q.dist)sess.qtDist+=PQ.dist-Q.dist;
+  o2hist.push([now,p.o2]);while(o2hist.length&&now-o2hist[0][0]>30000)o2hist.shift();
+  const[t0,v0]=o2hist[0],rate=(v0-p.o2)/Math.max(1,(now-t0)/1000);
+  o2est=!inShip&&rate>.0002&&now-t0>5000?p.o2/rate:null;
+  if(edge('o2_5',o2est!=null&&o2est<300,o2est==null||o2est>360))say('o2','o2_5');
+  if(edge('o2_2',o2est!=null&&o2est<120,o2est==null||o2est>150))say('o2','o2_2');
+  if(edge('o2_1',o2est!=null&&o2est<60,o2est==null||o2est>80))say('o2','o2_1',null,5000);
+  const r=S.env.radiation;
+  if(edge('rad3',r>=.3,r==null||r<.2))say('radiation','rad3');
+  if(edge('rad7',r>=.7,r==null||r<.5))say('radiation','rad7',null,8000);
+  if(!!P.loc.armistice!==!!S.loc.armistice)say('armistice',S.loc.armistice?'armIn':'armOut',null,10000);
+  if((S.loc.crimeStat|0)>(P.loc.crimeStat|0))say('crime','crime',{n:S.loc.crimeStat},3000);
+  if(K.title&&K.title===P.contract.title&&(K.done|0)>(P.contract.done|0)){sess.objectives++;say('contract','objective',null,3000)}
+  if(P.contract.title&&!K.title&&P.contract.total&&(P.contract.done|0)>=P.contract.total){sess.contracts++;say('contract','contract',null,3000)}
+  if(p.health<=0&&P.player.health>0)sess.deaths++;
+  if(inShip&&s.landed){const all=PF.every(([,f,k])=>k!==1||!!f(S));if(edge('pf',all,!all))say('preflight','preflight')}
+  if(p.uec!=null){if(sess.uec0==null)sess.uec0=p.uec;sess.uec=p.uec}
+  if(inShip&&(s.speed||0)>1)sess.flown+=dt;
+  if(inShip)sess.maxG=Math.max(sess.maxG,s.gload||0);
+  if(now-saveT>10000){saveT=now;saveSess()}
+  lights(now);
+}
+
+/* ---------- layouts: panels and gauges on a 30 x 24 snap grid, per activity, with optional per-ship layouts ---------- */
+const GC=30,GR=24,VIEWS=['flight','foot','eva','pre'];
+const PARTS={speed:'Speed dial',hdg:'Heading tape',shields:'Shields and hull',weapons:'Weapons',power:'Power',fuel:'Fuel and boost',qt:'Quantum drive',
+  ifcs:'Flight-assist tiles',ann:'Warning lamps',strip:'Contract strip',perf:'Stream health',vitals:'Vitals',loc:'Location',env:'Environment',
+  cpanel:'Contract details',wallet:'Wallet',yship:'Your ship',pfinfo:'Pre-flight status',pflist:'Pre-flight checklist'};
+const STYLES={bar:'Bar',arc:'Arc dial',needle:'Needle dial',led:'LED bar',number:'Big number'};
+const COLMAP={cyan:'#5fd8ff',amber:'#ffb000',green:'#5dff8a',red:'#ff5a4e',violet:'#b69cff',white:'#e8eef2',orange:'#ff8a3d',yellow:'#ffd23f',blue:'#6ea8ff'};
+const avgSh=s=>{const h=s.ship.shields||{};return['f','a','l','r'].reduce((a,k)=>a+(h[k]??0),0)/4*100};
+const P100=v=>v==null?null:v*100;
+/* every value a gauge can show: group, label, unit, range, decimals, default warning limits (dir: above | below) */
+const FIELDS={
+  speed:{g:'Flight',l:'Speed',u:'m/s',max:1250,get:s=>s.ship.speed,sub:s=>s.ship.mode||''},
+  vspeed:{g:'Flight',l:'Vert speed',u:'m/s',min:-100,max:100,mid:1,sign:1,get:s=>s.ship.vspeed,sub:s=>s.ship.atmo!=null?`Air ${s.ship.atmo.toFixed(2)} kg/m³`:''},
+  gload:{g:'Flight',l:'G-load',u:'G',max:9,d:1,amber:5,red:7,get:s=>s.ship.gload,sub:s=>s.ship.gmax!=null?`Peak ${s.ship.gmax.toFixed(1)} G`:''},
+  radarAlt:{g:'Flight',l:'Radar alt',u:'m',max:10000,log:1,get:s=>s.ship.radarAlt,sub:s=>s.ship.alt!=null?`ASL ${f0(s.ship.alt)} m`:s.game.regime==='space'?'In space':''},
+  alt:{g:'Flight',l:'Altitude (sea level)',u:'m',max:100000,log:1,get:s=>s.ship.alt},
+  atmo:{g:'Flight',l:'Air density',u:'kg/m³',max:1.5,d:2,get:s=>s.ship.atmo},
+  heading:{g:'Flight',l:'Heading',u:'°',max:360,get:s=>s.ship.heading},
+  hull:{g:'Ship',l:'Hull',u:'%',max:100,amber:80,red:50,dir:'below',get:s=>P100(s.ship.hull)},
+  shields:{g:'Ship',l:'Shields (average)',u:'%',max:100,amber:50,red:20,dir:'below',get:avgSh},
+  shF:{g:'Ship',l:'Shield front',u:'%',max:100,amber:30,red:5,dir:'below',get:s=>P100(s.ship.shields?.f)},
+  shA:{g:'Ship',l:'Shield aft',u:'%',max:100,amber:30,red:5,dir:'below',get:s=>P100(s.ship.shields?.a)},
+  shL:{g:'Ship',l:'Shield left',u:'%',max:100,amber:30,red:5,dir:'below',get:s=>P100(s.ship.shields?.l)},
+  shR:{g:'Ship',l:'Shield right',u:'%',max:100,amber:30,red:5,dir:'below',get:s=>P100(s.ship.shields?.r)},
+  h2:{g:'Ship',l:'Hydrogen',u:'%',max:100,amber:20,red:10,dir:'below',get:s=>P100(s.ship.fuel?.h2)},
+  qtfuel:{g:'Ship',l:'Quantum fuel',u:'%',max:100,amber:30,red:15,dir:'below',get:s=>P100(s.ship.fuel?.qt)},
+  boost:{g:'Ship',l:'Boost reserve',u:'%',max:100,amber:25,red:5,dir:'below',get:s=>P100(s.ship.boost?.reserve),sub:s=>s.ship.boost?.critical?'Critical':s.ship.boost?.engaged?'Engaged':''},
+  boostOut:{g:'Ship',l:'Boost output',u:'%',max:100,get:s=>P100(s.ship.boost?.output)},
+  wready:{g:'Weapons',l:'Weapons ready',max:12,get:s=>s.ship.wpn?.ready,sub:s=>s.ship.wpn?.total!=null?`of ${s.ship.wpn.total}`:''},
+  decoys:{g:'Weapons',l:'Decoys',max:30,amber:4,red:0,dir:'below',get:s=>s.ship.cm?.decoy},
+  noise:{g:'Weapons',l:'Noise',max:10,amber:1,red:0,dir:'below',get:s=>s.ship.cm?.noise},
+  qtspool:{g:'Quantum',l:'Quantum spool',u:'%',max:100,get:s=>P100(s.qt.spool)},
+  qtcal:{g:'Quantum',l:'Quantum calibration',u:'%',max:100,get:s=>P100(s.qt.calib)},
+  qtdist:{g:'Quantum',l:'Quantum distance',u:'Gm',max:60,d:2,get:s=>s.qt.dist==null?null:s.qt.dist/1e9,sub:s=>s.qt.dest?'To '+s.qt.dest:''},
+  qteta:{g:'Quantum',l:'Quantum ETA',u:'s',max:600,get:s=>s.qt.eta},
+  o2:{g:'Body',l:'Oxygen',u:'%',max:100,amber:40,red:20,dir:'below',get:s=>P100(s.player.o2)},
+  o2time:{g:'Body',l:'Oxygen time left',u:'min',max:30,d:1,amber:5,red:2,dir:'below',get:()=>o2est==null?null:o2est/60},
+  health:{g:'Body',l:'Health',u:'%',max:100,amber:60,red:30,dir:'below',get:s=>P100(s.player.health)},
+  hunger:{g:'Body',l:'Hunger',u:'%',max:100,amber:60,red:80,get:s=>P100(s.player.hunger)},
+  thirst:{g:'Body',l:'Thirst',u:'%',max:100,amber:60,red:80,get:s=>P100(s.player.thirst)},
+  heart:{g:'Body',l:'Heart rate',u:'bpm',min:40,max:200,amber:150,red:180,get:s=>s.player.heartRate},
+  btemp:{g:'Body',l:'Body temperature',u:'°',min:30,max:42,d:1,amber:38.5,red:40,get:s=>s.player.temp},
+  rad:{g:'Environment',l:'Radiation',max:2,d:2,amber:.3,red:.7,get:s=>s.env.radiation,sub:s=>{const r=s.env.radiation;return r==null?'':r>=1.5?'Critical':r>=.7?'Danger':r>=.3?'Warning':'Safe'}},
+  etemp:{g:'Environment',l:'Outside temp',u:'°C',min:-200,max:200,mid:1,get:s=>s.env.extTemp},
+  grav:{g:'Environment',l:'Gravity',u:'G',max:2,d:2,get:s=>s.env.gravity},
+  press:{g:'Environment',l:'Pressure',u:'hPa',max:1500,get:s=>s.env.pressure},
+  uec:{g:'Money and law',l:'Balance',u:'aUEC',max:1e7,log:1,get:s=>s.player.uec},
+  crime:{g:'Money and law',l:'Crime stat',max:5,amber:1,red:3,get:s=>s.loc.crimeStat|0},
+  ctime:{g:'Contract',l:'Contract time left',u:'min',max:60,amber:10,red:3,dir:'below',get:s=>s.contract.expires?Math.max(0,(s.contract.expires-clockNow())/60000):null,sub:s=>s.contract.title||''},
+  cdone:{g:'Contract',l:'Objectives done',max:10,get:s=>s.contract.total?s.contract.done|0:null,sub:s=>s.contract.total?`of ${s.contract.total}`:''},
+  fps:{g:'Stream health',l:'FPS',max:120,amber:45,red:30,dir:'below',get:s=>s.debug.fps},
+  frame:{g:'Stream health',l:'Frame time',u:'ms',max:50,d:1,amber:22,red:33,get:s=>s.debug.frameMs},
+  gpu:{g:'Stream health',l:'GPU time',u:'ms',max:50,d:1,amber:20,red:30,get:s=>s.debug.gpuMs},
+  vram:{g:'Stream health',l:'VRAM used',u:'%',max:100,amber:92,red:98,get:s=>s.debug.vramUsed!=null&&s.debug.vramTotal?s.debug.vramUsed/s.debug.vramTotal*100:null},
+  ping:{g:'Stream health',l:'Ping',u:'ms',max:300,amber:150,red:250,get:s=>s.debug.ping},
+  loss:{g:'Stream health',l:'Packet loss',u:'%',max:5,d:1,amber:1,red:3,get:s=>s.debug.loss},
+  sfps:{g:'Stream health',l:'Server FPS',max:30,amber:15,red:8,dir:'below',get:s=>s.debug.serverFps}
+};
+const Wp=(t,x,y,w,h)=>({id:t,t,x,y,w,h});
+const Wg=(id,src,x,y,w,h,style='bar')=>({id,t:'gauge',src,style,x,y,w,h});
+const DEFV={
+  flight:[Wp('speed',0,0,9,13),Wg('g-g','gload',0,13,3,6),Wg('g-ralt','radarAlt',3,13,3,6),Wg('g-vs','vspeed',6,13,3,6),
+    Wp('hdg',9,0,12,3),Wp('shields',9,3,12,10),Wg('g-hull','hull',9,13,4,6),Wp('weapons',13,13,8,6),
+    Wp('power',21,0,9,6),Wg('g-h2','h2',21,6,3,6,'arc'),Wg('g-qf','qtfuel',24,6,3,6,'arc'),Wg('g-bst','boost',27,6,3,6,'arc'),Wp('qt',21,12,9,7),
+    Wp('ifcs',0,19,30,1),Wp('ann',0,20,30,1),Wp('strip',0,21,30,2),Wp('perf',0,23,30,1)],
+  foot:[Wg('f-o2','o2',0,0,5,8,'arc'),Wg('f-hp','health',5,0,5,8,'arc'),Wg('f-hu','hunger',0,8,5,5),Wg('f-th','thirst',5,8,5,5),
+    Wg('f-hr','heart',0,13,5,5,'number'),Wg('f-bt','btemp',5,13,5,5,'number'),Wg('f-rad','rad',0,18,10,5,'needle'),
+    Wp('loc',10,0,11,10),Wp('env',10,10,11,13),Wp('cpanel',21,0,9,14),Wp('wallet',21,14,9,9),Wp('perf',0,23,30,1)],
+  eva:[Wg('e-o2','o2',0,0,10,10,'arc'),Wg('e-ot','o2time',0,10,5,5,'number'),Wg('e-hp','health',5,10,5,5,'arc'),
+    Wg('e-hr','heart',0,15,5,4,'number'),Wg('e-bt','btemp',5,15,5,4,'number'),Wg('e-hu','hunger',0,19,5,4,'led'),Wg('e-th','thirst',5,19,5,4,'led'),
+    Wp('loc',10,0,11,10),Wp('env',10,10,11,13),Wp('cpanel',21,0,9,14),Wp('yship',21,14,9,9),Wp('perf',0,23,30,1)],
+  pre:[Wp('pfinfo',0,0,10,20),Wp('pflist',10,0,20,20),Wp('ann',0,20,30,1),Wp('strip',0,21,30,2),Wp('perf',0,23,30,1)]
+};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const nOrNull=v=>v===''||v==null||isNaN(+v)?undefined:+v;
+const newId=()=>'g-'+Math.random().toString(36).slice(2,8);
+function cleanW(w,seen){
+  if(!w||typeof w!=='object')return null;
+  const t=w.t==='gauge'?'gauge':PARTS[w.t]?w.t:null;if(!t)return null;
+  const o={id:String(w.id||(t==='gauge'?newId():t)).slice(0,24),t};
+  if(t!=='gauge'){if(seen.has(t))return null;o.id=t}
+  if(seen.has(o.id))o.id=newId();seen.add(o.id);if(t!=='gauge')seen.add(t);
+  o.w=clamp(Math.round(+w.w||4),1,GC);o.h=clamp(Math.round(+w.h||4),1,GR);
+  o.x=clamp(Math.round(+w.x||0),0,GC-o.w);o.y=clamp(Math.round(+w.y||0),0,GR-o.h);
+  if(typeof w.label==='string'&&w.label.trim())o.label=w.label.trim().slice(0,40);
+  if(typeof w.colour==='string'&&(COLMAP[w.colour]||/^#[0-9a-f]{6}$/i.test(w.colour)))o.colour=w.colour;
+  if(t==='gauge'){
+    o.src=FIELDS[w.src]?w.src:'hull';o.style=STYLES[w.style]?w.style:'bar';
+    for(const k of['min','max','amber','red']){const v=nOrNull(w[k]);if(v!==undefined)o[k]=v}
+    if(['above','below','none'].includes(w.dir))o.dir=w.dir;
+    if(['red','amber'].includes(w.say))o.say=w.say;
+  }
+  return o;
+}
+function cleanLay(src){
+  const sets=Array.isArray(src?.sets)?src.sets:[];
+  const out=sets.slice(0,20).map((z,i)=>{const views={};
+    for(const v of VIEWS){const seen=new Set();views[v]=Array.isArray(z?.views?.[v])?z.views[v].map(w=>cleanW(w,seen)).filter(Boolean):clone(DEFV[v])}
+    return{name:String(z?.name||(i?'Layout '+(i+1):'Default')).slice(0,40),match:i?String(z?.match||'').slice(0,40):'',views}});
+  if(!out.length)out.push({name:'Default',match:'',views:clone(DEFV)});
+  return{v:2,sets:out};
+}
+const parseJ=t=>{try{return JSON.parse(t)}catch{return null}};
+let LAY=cleanLay(parseJ(store.get('pd-layouts'))||CFG.layouts||null);
+function liveSet(){const n=[S.ship.manufacturer,S.ship.name].join(' ').toLowerCase();
+  return LAY.sets.find((z,i)=>i&&z.match&&n.includes(z.match.toLowerCase()))||LAY.sets[0]}
+
+/* ---------- build the grid ---------- */
+let gridKey='',layVer=0,GA=[];
+const edit0=q.has('edit');let edit=false,edSet=0,edView='flight',sel=null,dirty=false;
+function ensureGrid(set,v){const k=LAY.sets.indexOf(set)+'|'+v+'|'+layVer+'|'+edit;if(k===gridKey)return;gridKey=k;buildGrid(set.views[v]||[])}
+function place(el,w){el.style.gridArea=`${w.y+1}/${w.x+1}/span ${w.h}/span ${w.w}`}
+function tint(el,c){const v=c?COLMAP[c]||c:'';
+  if(v){el.style.setProperty('--cy',v);el.style.setProperty('--cy2',`color-mix(in srgb,${v} 32%,#fff)`);el.style.setProperty('--dim',`color-mix(in srgb,${v} 40%,#7d8b91)`)}
+  else for(const p of['--cy','--cy2','--dim'])el.style.removeProperty(p)}
+function setLabel(el,label){const h=el.querySelector(':scope>h2');if(!h)return;const tn=[...h.childNodes].find(n=>n.nodeType===3);if(!tn)return;
+  if(el.dataset.lb0==null)el.dataset.lb0=tn.textContent;tn.textContent=label?label+' ':el.dataset.lb0}
+function buildGrid(list){
+  const grid=$('grid'),parts=$('parts');
+  for(const el of[...grid.children]){
+    if(el.dataset.w&&el.dataset.w!=='gauge'){setLabel(el,'');tint(el,'');el.classList.remove('wd','sel','bad','drag','alarm','caution');el.style.gridArea='';el.querySelector(':scope>.ed')?.remove();parts.append(el)}
+    else el.remove()}
+  GA=[];
+  if(edit){const fr=document.createDocumentFragment();for(let i=0;i<GC*GR;i++){const c=document.createElement('div');c.className='cell';c.style.gridArea=`${(i/GC|0)+1}/${i%GC+1}`;fr.append(c)}grid.append(fr)}
+  for(const w of list){
+    let el;
+    if(w.t==='gauge'){el=mkGauge(w);GA.push(el._g)}
+    else{el=parts.querySelector(`:scope>[data-w="${w.t}"]`);if(!el)continue;setLabel(el,w.label)}
+    el.classList.add('wd');place(el,w);tint(el,w.colour);el._w=w;
+    if(edit){addEd(el,w);el.classList.toggle('sel',w===sel)}
+    grid.append(el)}
+  dialMax=0;
+}
+
+/* ---------- gauges ---------- */
+function gNorm(g,v){
+  if(v==null||isNaN(v))return 0;
+  if(g.mid){const m=Math.max(Math.abs(g.lo),Math.abs(g.hi))||1;return clamp(v/m,-1,1)}
+  if(g.log)return clamp(Math.log10(1+Math.max(0,v-g.lo))/Math.log10(1+Math.max(1e-9,g.hi-g.lo)),0,1);
+  return clamp((v-g.lo)/((g.hi-g.lo)||1),0,1)}
+function gLevel(g,v){
+  if(v==null||g.dir==='none')return 0;const a=g.am,r=g.rd;
+  if(g.dir==='below'){if(r!=null&&v<=r)return 2;if(a!=null&&v<=a)return 1;return 0}
+  if(r!=null&&v>=r)return 2;if(a!=null&&v>=a)return 1;return 0}
+function zoneArcs(g,r,sw,a0,span){
+  if(g.mid||g.dir==='none')return'';const A=p=>a0+span*p,pa=g.am!=null?gNorm(g,g.am):null,pr=g.rd!=null?gNorm(g,g.rd):null;let t='';
+  const seg=(p0,p1,c)=>{if(p1-p0>.004)t+=`<path d="${arc(r,A(p0),A(p1))}" fill="none" style="stroke:var(${c})" stroke-width="${sw}"/>`};
+  if(g.dir==='below'){if(pr!=null)seg(0,pr,'--red');if(pa!=null)seg(pr??0,pa,'--amb')}
+  else{if(pa!=null)seg(pa,pr??1,'--amb');if(pr!=null)seg(pr,1,'--red')}
+  return t}
+function ticks(r0,r1,a0,span,n){let t='';for(let i=0;i<=n;i++){const a=a0+span*i/n,[x0,y0]=P(a,r0),[x1,y1]=P(a,r1);
+  t+=`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" style="stroke:var(--cy)" stroke-opacity="${i%5?.35:.8}" stroke-width="${i%5?1:1.6}"/>`}return t}
+function mkGauge(w){
+  const f=FIELDS[w.src],st=w.style,el=document.createElement('div');
+  const g={w,f,el,lo:w.min??f.min??0,hi:w.max??f.max??100,am:w.amber!==undefined?w.amber:f.amber,rd:w.red!==undefined?w.red:f.red,dir:w.dir||f.dir||'above',mid:!!f.mid,log:!!f.log,lv:-1,txt:null,fr:null};
+  if(g.hi<=g.lo)g.hi=g.lo+1;
+  const vert=(st==='bar'||st==='led')&&w.h>w.w*1.7;
+  el.className='p gg s-'+st+(g.mid?' mid':'')+(vert?' vert':'');el.dataset.w='gauge';
+  const rd='<div class="gr"><span class="num gv">—</span><span class="unit gu"></span></div>';
+  let body='';
+  if(st==='bar'){const tk=g.mid||g.dir==='none'?'':[[g.am,'ta'],[g.rd,'tr']].filter(([v])=>v!=null).map(([v,c])=>`<s class="${c}" style="--p:${gNorm(g,v).toFixed(3)}"></s>`).join('');
+    body=rd+`<div class="gbar"><i></i>${tk}</div>`}
+  else if(st==='led'){const N=clamp(Math.round(Math.max(w.w*1.4,w.h*2.2)),10,30);let t='';
+    const pa=g.am!=null?gNorm(g,g.am):null,pr=g.rd!=null?gNorm(g,g.rd):null;
+    for(let i=0;i<N;i++){const p=(i+.5)/N;let z='';
+      if(!g.mid&&g.dir!=='none'){if(g.dir==='below'){if(pr!=null&&p<=pr)z='zr';else if(pa!=null&&p<=pa)z='za'}else{if(pr!=null&&p>=pr)z='zr';else if(pa!=null&&p>=pa)z='za'}}
+      t+=`<i class="${z}"></i>`}
+    body=rd+`<div class="led">${t}</div>`}
+  else if(st==='arc'){
+    body=`<div class="gsv"><svg viewBox="0 0 200 200" aria-hidden="true"><path d="${arc(78,135,405)}" fill="none" style="stroke:var(--faint)" stroke-width="16"/>${zoneArcs(g,96,5,135,270)}${ticks(60,66,135,270,10)}
+      <path class="gva" d="${g.mid?'':arc(78,135,405)}" ${g.mid?'':'pathLength="100" stroke-dasharray="0 100"'} fill="none" style="stroke:var(--gc)" stroke-width="16"/>${g.mid?`<line x1="100" y1="12" x2="100" y2="30" style="stroke:var(--cy2)" stroke-width="1.5"/>`:''}</svg></div>
+      <div class="gc"><span class="num gv">—</span><span class="unit gu"></span></div>`}
+  else if(st==='needle'){
+    body=`<div class="gsv"><svg viewBox="0 0 200 112" aria-hidden="true"><path d="${arc(84,180,360)}" fill="none" style="stroke:var(--line2)" stroke-width="3"/>${zoneArcs(g,92,7,180,180)}${ticks(70,80,180,180,10)}
+      <g class="gnd" transform="rotate(0 100 100)"><line x1="100" y1="100" x2="28" y2="100" style="stroke:var(--gc)" stroke-width="4" stroke-linecap="round"/></g><circle cx="100" cy="100" r="8" style="fill:var(--cy2)"/></svg></div>`+rd}
+  else body=`<div class="gn"><span class="num gv">—</span><span class="unit gu"></span></div>`;
+  el.innerHTML=`<h2><span class="gl"></span><b class="gs"></b></h2><div class="gb">${body}</div><div class="sub gsub"></div>`;
+  el.querySelector('.gl').textContent=w.label||f.l;el.querySelector('.gu').textContent=f.u||'';
+  Object.assign(g,{v:el.querySelector('.gv'),s:el.querySelector('.gs'),sub:el.querySelector('.gsub'),bar:el.querySelector('.gbar i'),leds:[...el.querySelectorAll('.led i')],arc:el.querySelector('.gva'),ndl:el.querySelector('.gnd')});
+  el._g=g;return el}
+function upGauges(){
+  for(const g of GA){
+    const raw=g.f.get(S),v=raw==null||isNaN(raw)?null:+raw;
+    const t=v==null?'—':(g.f.sign&&v>0?'+':'')+(g.f.d?v.toFixed(g.f.d):f0(v));
+    if(t!==g.txt){g.txt=t;g.v.textContent=t;g.el.style.setProperty('--nc',t.length)}
+    const lv=gLevel(g,v);
+    if(lv!==g.lv){g.lv=lv;g.el.dataset.lv=lv;g.s.textContent=lv?(g.dir==='below'?'Low':'High'):'';
+      g.el.classList.toggle('alarm',lv===2&&CFG.alerts.flash!==false);g.el.classList.toggle('caution',lv===1&&CFG.alerts.flash!==false)}
+    const fr=gNorm(g,v);
+    if(fr!==g.fr){g.fr=fr;
+      if(g.bar){g.bar.style.setProperty('--o',g.mid?(fr<0?.5+fr/2:.5):0);g.bar.style.setProperty('--f',g.mid?Math.abs(fr)/2:fr)}
+      if(g.leds.length){const N=g.leds.length,lit=Math.round(fr*N);g.leds.forEach((e,i)=>{const p=(i+.5)/N;
+        const on=g.mid?(fr>=0?p>=.5&&p<=.5+fr/2:p<=.5&&p>=.5+fr/2):i<lit;if(e._on!==on){e._on=on;e.classList.toggle('on',on)}})}
+      if(g.arc){if(g.mid){const b=270+135*fr;g.arc.setAttribute('d',Math.abs(fr)<.004?'':arc(78,Math.min(270,b),Math.max(270,b)))}
+        else g.arc.setAttribute('stroke-dasharray',`${(fr*100).toFixed(1)} 100`)}
+      if(g.ndl)g.ndl.setAttribute('transform',`rotate(${(g.mid?90+fr*90:fr*180).toFixed(1)} 100 100)`)}
+    const st=g.f.sub?g.f.sub(S):'';if(g.sub.textContent!==st)g.sub.textContent=st;
+    if(g.w.say&&!edit&&!replay){const want=g.w.say==='amber'?1:2;
+      if(edge('g:'+g.w.id,lv>=want,lv<want))say('gauge',g.dir==='below'?'glow':'ghigh',{label:g.w.label||g.f.l},20000)}
+  }
+}
+
+/* ---------- alerts: master warning or caution banner, screen edge, flashing panels ---------- */
+const ANNT={pwr:'Power fault',wpn:'Weapons fault',thr:'Thruster fault',shld:'Shields',cool:'Coolers',qdrv:'Quantum drive',radr:'Radar',prox:'Proximity',hit:'Taking hits',misl:'Missile'};
+let alertKeys=new Set(),alertNewUntil=0;
+function upAlerts(now){
+  const A=[],reg=S.game.regime,inShip=reg==='atmo'||reg==='space';
+  const quiet=edit||S.game.state==='menu'||S.game.state==='loading'||document.body.classList.contains('stale')||CFG.alerts.on===false;
+  if(!quiet){
+    if(inShip)for(const k in ANNT){const v=S.ship.ann?.[k];if(v&&v.startsWith('major'))A.push({k:'a'+k,lv:2,t:ANNT[k]});else if(v&&v.startsWith('minor'))A.push({k:'a'+k,lv:1,t:ANNT[k]})}
+    for(const g of GA)if(g.lv>0)A.push({k:'g'+g.w.src,lv:g.lv,t:`${g.w.label||g.f.l} ${g.txt}${!g.f.u?'':g.f.u==='%'?'%':g.f.u.length<4?' '+g.f.u:''}`});
+    if(!inShip){if(o2est!=null&&o2est<300)A.push({k:'go2time',lv:o2est<120?2:1,t:`Oxygen ${mmss(o2est)} left`});
+      const r=S.env.radiation;if(r!=null&&r>=.3)A.push({k:'grad',lv:r>=.7?2:1,t:`Radiation ${r.toFixed(2)}`})}
+  }
+  const seen=new Set(),L=A.sort((a,b)=>b.lv-a.lv).filter(a=>!seen.has(a.k)&&seen.add(a.k));
+  const top=L.length?L[0].lv:0;
+  let fresh=false;for(const k of seen)if(!alertKeys.has(k))fresh=true;alertKeys=seen;if(fresh)alertNewUntil=now+3000;
+  const show=top>0&&CFG.alerts.banner!==false;$('alert').hidden=!show;
+  if(show){cls('alert','lv'+top+(now<alertNewUntil?' new':''));tx('alk',top===2?'Master warning':'Caution');tx('alt',L.slice(0,3).map(a=>a.t).join('  ·  '));tx('alx',L.length>3?`+${L.length-3} more`:'')}
+  cls('edge',top&&CFG.alerts.edge!==false?'lv'+top:'');
+}
+
+/* ---------- layout editor ---------- */
+const curList=()=>LAY.sets[edSet].views[edView];
+let vpage=false;
+function saveVox(){store.set('pd-voice',JSON.stringify({persona:VOX.persona,pack:VOX.pack,packExt:VOX.packExt,on:VOX.on,name:VOX.name,lang:VOX.lang,rate:VOX.rate,pitch:VOX.pitch,volume:VOX.volume,tone:VOX.tone,off:VOX.off}));pickVoice()}
+function renderVoice(into){
+  const P=into||$('insp');if(!into){P.hidden=false;P.style.left='auto';P.style.right='1rem'}
+  const vs=(synth?.getVoices()||[]).slice().sort((a,b)=>(b.lang==='en-GB')-(a.lang==='en-GB')||(/^en/.test(b.lang))-(/^en/.test(a.lang))||a.name.localeCompare(b.name));
+  P.innerHTML=`<h3>Voice callouts</h3>${synth?'':'<p>This browser has no speech, so callouts are off.</p>'}
+    <label><span><input id="v-on" type="checkbox" style="min-height:0;width:auto"> Speak callouts</span></label>
+    <label>Personality<select id="v-per">${Object.entries(PERSONAS).map(([k,p])=>`<option value="${k}">${esc(p.l)}</option>`).join('')}</select></label>
+    <p>Each personality has its own lines and sets a matching voice, speed and pitch. Change any of them afterwards.</p>
+    <label>Voice<select id="v-name"><option value="">Automatic (matches the personality)</option>${vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select></label>
+    <p>Voices marked Online or Natural sound best but need the internet. Windows adds more under Settings, Time and language, Speech.</p>
+    <label>Speed <b id="v-rate-n"></b><input id="v-rate" type="range" min="0.6" max="1.8" step="0.05"></label>
+    <label>Pitch <b id="v-pitch-n"></b><input id="v-pitch" type="range" min="0.5" max="1.6" step="0.05"></label>
+    <label>Volume <b id="v-vol-n"></b><input id="v-vol" type="range" min="0" max="1" step="0.05"></label>
+    <label><span><input id="v-tone" type="checkbox" style="min-height:0;width:auto"> Attention tone before each callout</span></label>
+    <label>Sound pack folder<input id="v-pack" placeholder="none: use the voice" maxlength="40"></label>
+    <p>Your own recordings: put them in voices\\<i>folder</i>\\ in the settings folder, one file per line (missile.mp3, hull50.mp3 …; the list is in voices\\README.txt). Anything missing is spoken by the voice.</p>
+    <h3>Which callouts</h3>
+    ${Object.entries(VGROUPS).map(([k,l])=>`<label><span><input type="checkbox" data-g="${k}" style="min-height:0;width:auto"> ${l}</span></label>`).join('')}
+    <div class="two"><button id="v-test" type="button">Test: warning</button><button id="v-test2" type="button">Test: info</button></div>
+    <p>Voice settings save as you change them, and an open panel picks them up straight away.</p>`;
+  const upd=()=>{tx('v-rate-n',(+VOX.rate||1).toFixed(2)+'×');tx('v-pitch-n',(+VOX.pitch||1).toFixed(2));tx('v-vol-n',Math.round(clamp(+VOX.volume,0,1)*100)+'%')};
+  $('v-per').value=PERSONAS[VOX.persona]?VOX.persona:'standard';$('v-pack').value=VOX.pack||'';
+  $('v-per').addEventListener('change',e=>{const p=PERSONAS[e.target.value];VOX.persona=e.target.value;VOX.name='';VOX.rate=p.rate;VOX.pitch=p.pitch;saveVox();renderVoice(into);voiceOut('qtready',lineText('qtready'),false)});
+  $('v-pack').addEventListener('change',e=>{VOX.pack=e.target.value.trim().replace(/[\\/:*?"<>|]/g,'');saveVox();voiceOut('missile',lineText('missile'),true)});
+  $('v-on').checked=!!VOX.on;$('v-name').value=VOX.name&&vs.some(v=>v.name===VOX.name)?VOX.name:'';$('v-rate').value=+VOX.rate||1;$('v-pitch').value=+VOX.pitch||1;$('v-vol').value=clamp(+VOX.volume,0,1);$('v-tone').checked=!!VOX.tone;upd();
+  for(const c of P.querySelectorAll('[data-g]'))c.checked=!(VOX.off||[]).includes(c.dataset.g);
+  $('v-on').addEventListener('change',e=>{VOX.on=e.target.checked;saveVox()});
+  $('v-name').addEventListener('change',e=>{VOX.name=e.target.value;saveVox();voiceOut('qtready',lineText('qtready'),false)});
+  for(const[id,k]of[['v-rate','rate'],['v-pitch','pitch'],['v-vol','volume']]){$(id).addEventListener('input',e=>{VOX[k]=+e.target.value;upd()});$(id).addEventListener('change',saveVox)}
+  $('v-tone').addEventListener('change',e=>{VOX.tone=e.target.checked;saveVox()});
+  P.addEventListener('change',e=>{const g=e.target.dataset?.g;if(!g)return;const off=new Set(VOX.off||[]);e.target.checked?off.delete(g):off.add(g);VOX.off=[...off];saveVox()});
+  $('v-test').addEventListener('click',()=>{const id=['missile','shields','hull25','o2_1'][Math.floor(Math.random()*4)];voiceOut(id,lineText(id,{face:'front'}),true)});
+  $('v-test2').addEventListener('click',()=>{const id=['qtready','arrive','objective','preflight'][Math.floor(Math.random()*4)];voiceOut(id,lineText(id,{dest:'Daymar'}),false)});
+}
+const hit=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+const overlaps=w=>curList().some(u=>u!==w&&hit(u,w));
+function findFree(w,h){for(const[ww,hh]of[[w,h],[Math.min(w,4),Math.min(h,5)],[3,3],[6,2],[2,2],[4,1],[1,1]])for(let y=0;y<=GR-hh;y++)for(let x=0;x<=GC-ww;x++){const r={x,y,w:ww,h:hh};if(!curList().some(u=>hit(u,r)))return r}return null}
+const msg=t=>{tx('edmsg',t);clearTimeout(msg.t);msg.t=setTimeout(()=>tx('edmsg',''),7000)};
+const dirtyNow=()=>{dirty=true;$('edsave').textContent='Save *'};
+const rebuild=()=>{layVer++};
+function edName(w){return w.t==='gauge'?`${w.label||FIELDS[w.src].l} · ${STYLES[w.style]}`:(w.label||PARTS[w.t])}
+function addEd(el,w){const d=document.createElement('div');d.className='ed';d.innerHTML='<span></span><i class="rz" title="Drag to resize"></i>';d.firstChild.textContent=edName(w);el.append(d);
+  d.addEventListener('pointerdown',e=>startDrag(e,el,w,e.target.classList.contains('rz')))}
+function cellAt(e){const g=$('grid'),r=g.getBoundingClientRect(),cs=getComputedStyle(g),gx=parseFloat(cs.columnGap)||0,gy=parseFloat(cs.rowGap)||0;
+  return[Math.floor((e.clientX-r.left)/((r.width+gx)/GC)),Math.floor((e.clientY-r.top)/((r.height+gy)/GR))]}
+function startDrag(e,el,w,resize){
+  if(e.button>0)return;e.preventDefault();const d=e.currentTarget;d.setPointerCapture?.(e.pointerId);
+  const[cx,cy]=cellAt(e),o={x:w.x,y:w.y,w:w.w,h:w.h};let moved=false;el.classList.add('drag');
+  const mv=ev=>{const[nx,ny]=cellAt(ev),dx=nx-cx,dy=ny-cy;if(!dx&&!dy&&!moved)return;moved=true;
+    if(resize){w.w=clamp(o.w+dx,1,GC-o.x);w.h=clamp(o.h+dy,1,GR-o.y)}else{w.x=clamp(o.x+dx,0,GC-o.w);w.y=clamp(o.y+dy,0,GR-o.h)}
+    place(el,w);el.classList.toggle('bad',overlaps(w))};
+  const up=()=>{d.removeEventListener('pointermove',mv);d.removeEventListener('pointerup',up);d.removeEventListener('pointercancel',up);el.classList.remove('drag');
+    if(moved&&overlaps(w)){Object.assign(w,o);place(el,w);el.classList.remove('bad');msg('Something is already there, so it went back. Move or shrink the other one first.')}
+    else if(moved){dirtyNow();if(w.t==='gauge'&&resize)rebuild()}
+    select(w)};
+  d.addEventListener('pointermove',mv);d.addEventListener('pointerup',up);d.addEventListener('pointercancel',up)}
+function select(w){vpage=false;sel=w;for(const el of $('grid').children)if(el._w)el.classList.toggle('sel',el._w===w);renderInsp()}
+function fieldOpts(cur){const grp={};for(const[k,f]of Object.entries(FIELDS))(grp[f.g]??=[]).push(`<option value="${k}"${k===cur?' selected':''}>${esc(f.l)}</option>`);
+  return Object.entries(grp).map(([g,o])=>`<optgroup label="${esc(g)}">${o.join('')}</optgroup>`).join('')}
+function renderInsp(){
+  const P=$('insp');if(vpage&&edit){renderVoice();return}if(!sel||!edit){P.hidden=true;return}P.hidden=false;
+  const left=sel.x+sel.w/2>=GC/2;P.style.left=left?'1rem':'auto';P.style.right=left?'auto':'1rem';
+  const g=sel.t==='gauge',f=g?FIELDS[sel.src]:null,ph=v=>v==null?'none':String(v);
+  const colOpt=`<option value="">Theme colour</option>${Object.keys(COLMAP).map(c=>`<option value="${c}">${c[0].toUpperCase()+c.slice(1)}</option>`).join('')}<option value="custom">Custom…</option>`;
+  let h=`<h3>${g?'Gauge':esc(PARTS[sel.t])}</h3><label>Label<input id="i-label" maxlength="40" placeholder="${esc(g?f.l:PARTS[sel.t])}"></label>`;
+  if(g)h+=`<label>Shows<select id="i-src">${fieldOpts(sel.src)}</select></label>
+    <label>Style<select id="i-style">${Object.entries(STYLES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
+    <div class="two"><label>Scale from<input id="i-min" type="number" step="any" placeholder="${f.min??0}"></label><label>Scale to<input id="i-max" type="number" step="any" placeholder="${f.max}"></label></div>
+    <label>Warn when the value is<select id="i-dir"><option value="above">At or above the limits</option><option value="below">At or below the limits</option><option value="none">Never warn</option></select></label>
+    <div class="two"><label>Amber at<input id="i-amber" type="number" step="any" placeholder="${ph(f.amber)}"></label><label>Red at<input id="i-red" type="number" step="any" placeholder="${ph(f.red)}"></label></div>
+    <label>Spoken callout<select id="i-say"><option value="">Off</option><option value="red">On red</option><option value="amber">On amber and red</option></select></label>
+    <p>Leave a box empty to use the default shown in grey.</p>`;
+  h+=`<div class="two"><label>Colour<select id="i-col">${colOpt}</select></label><label>Custom colour<input id="i-cc" type="color"></label></div>
+    <div class="four"><label>Across<input id="i-x" type="number" min="0" max="${GC-1}"></label><label>Down<input id="i-y" type="number" min="0" max="${GR-1}"></label><label>Width<input id="i-w" type="number" min="1" max="${GC}"></label><label>Height<input id="i-h" type="number" min="1" max="${GR}"></label></div>
+    <div class="two">${g?'<button id="i-dup" type="button">Duplicate</button>':'<span></span>'}<button id="i-del" type="button">Remove</button></div>`;
+  P.innerHTML=h;
+  const val=(id,v)=>{const e=$(id);if(e)e.value=v??''};
+  val('i-label',sel.label);val('i-x',sel.x);val('i-y',sel.y);val('i-w',sel.w);val('i-h',sel.h);
+  val('i-col',sel.colour&&!COLMAP[sel.colour]?'custom':sel.colour||'');val('i-cc',sel.colour&&!COLMAP[sel.colour]?sel.colour:'#5fd8ff');
+  if(g){val('i-style',sel.style);val('i-min',sel.min);val('i-max',sel.max);val('i-dir',sel.dir||f.dir||'above');val('i-amber',sel.amber);val('i-red',sel.red);val('i-say',sel.say||'')}
+  const on=(id,ev,fn)=>$(id)?.addEventListener(ev,fn);
+  const setK=(k,v)=>{if(v===undefined||v==='')delete sel[k];else sel[k]=v;dirtyNow();rebuild()};
+  on('i-label','input',e=>{setK('label',e.target.value.trim().slice(0,40)||undefined)});
+  on('i-src','change',e=>{sel.src=e.target.value;for(const k of['min','max','amber','red','dir'])delete sel[k];dirtyNow();rebuild();renderInsp()});
+  on('i-style','change',e=>setK('style',e.target.value));
+  for(const k of['min','max','amber','red'])on('i-'+k,'change',e=>setK(k,nOrNull(e.target.value)));
+  on('i-dir','change',e=>setK('dir',e.target.value===(f?.dir||'above')?undefined:e.target.value));
+  on('i-say','change',e=>setK('say',e.target.value||undefined));
+  on('i-col','change',e=>{const v=e.target.value;setK('colour',v==='custom'?$('i-cc').value:v||undefined)});
+  on('i-cc','input',e=>{$('i-col').value='custom';setK('colour',e.target.value)});
+  for(const k of['x','y','w','h'])on('i-'+k,'change',e=>{const o={x:sel.x,y:sel.y,w:sel.w,h:sel.h};sel[k]=Math.round(+e.target.value||0);
+    sel.w=clamp(sel.w,1,GC);sel.h=clamp(sel.h,1,GR);sel.x=clamp(sel.x,0,GC-sel.w);sel.y=clamp(sel.y,0,GR-sel.h);
+    if(overlaps(sel)){Object.assign(sel,o);msg('That overlaps another panel, so it was not changed.')}else dirtyNow();rebuild();renderInsp()});
+  on('i-dup','click',()=>{const r=findFree(sel.w,sel.h);if(!r){msg('No free space: remove or shrink something first.');return}
+    const c={...clone(sel),id:newId(),...r};curList().push(c);dirtyNow();rebuild();sel=c;renderInsp()});
+  on('i-del','click',()=>{const L=curList(),i=L.indexOf(sel);if(i>=0)L.splice(i,1);sel=null;dirtyNow();rebuild();renderInsp();fillEdbar()});
+}
+function fillEdbar(){
+  $('edset').innerHTML=LAY.sets.map((z,i)=>`<option value="${i}">${esc(z.name)}${i?'':' (default)'}</option>`).join('');$('edset').value=edSet;
+  const z=LAY.sets[edSet];$('edname').value=z.name;$('edmatch').value=z.match;$('edmatch').disabled=edSet===0;
+  $('edmatch').placeholder=edSet?'Use when ship name contains':'Used when no other layout matches';$('eddel').disabled=edSet===0;
+  $('edview').value=edView;
+  const have=new Set(curList().map(w=>w.t));
+  $('edpart').innerHTML='<option value="">Add panel…</option>'+Object.entries(PARTS).filter(([k])=>!have.has(k)).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
+}
+function setEdit(on){
+  edit=on;document.body.classList.toggle('edit',on);$('edbar').hidden=!on;$('edshow').hidden=true;sel=null;renderInsp();rebuild();
+  if(on){edView=view&&VIEWS.includes(view)?view:'flight';fillEdbar()}
+}
+$('edvoice').addEventListener('click',()=>{if(dirty&&!confirm('Leave the layout editor without saving?'))return;dirty=false;const u=new URL(location.href);u.searchParams.delete('edit');u.searchParams.set('setup','');location.href=u.href.replace('setup=','setup')});
+synth?.addEventListener?.('voiceschanged',()=>{if(vpage&&edit)renderVoice();if(setupMode&&stSec==='voice')renderSetup()});
+$('edset').addEventListener('change',e=>{edSet=+e.target.value||0;sel=null;renderInsp();rebuild();fillEdbar()});
+$('edname').addEventListener('change',e=>{LAY.sets[edSet].name=e.target.value.trim().slice(0,40)||'Layout';dirtyNow();fillEdbar()});
+$('edmatch').addEventListener('change',e=>{LAY.sets[edSet].match=e.target.value.trim().slice(0,40);dirtyNow()});
+$('ednew').addEventListener('click',()=>{if(LAY.sets.length>=20){msg('That is plenty of layouts.');return}
+  LAY.sets.push({name:'Layout '+(LAY.sets.length+1),match:'',views:clone(LAY.sets[edSet].views)});edSet=LAY.sets.length-1;dirtyNow();rebuild();fillEdbar();
+  msg('Copied the current layout. Name it, and type part of the ship name it is for (for example "Gladius" or "C2").');$('edname').focus()});
+$('eddel').addEventListener('click',()=>{if(!edSet)return;LAY.sets.splice(edSet,1);edSet=0;sel=null;renderInsp();dirtyNow();rebuild();fillEdbar()});
+$('edview').addEventListener('change',e=>{edView=e.target.value;sel=null;renderInsp();fillEdbar()});
+$('edadd').addEventListener('click',()=>{const r=findFree(4,6);if(!r){msg('No free space: remove or shrink something first.');return}
+  const w={id:newId(),t:'gauge',src:'hull',style:'arc',...r};curList().push(w);dirtyNow();rebuild();sel=w;renderInsp();
+  msg('Gauge added. Choose what it shows and its style on the right.')});
+$('edpart').addEventListener('change',e=>{const t=e.target.value;if(!t)return;
+  const d=VIEWS.map(v=>DEFV[v].find(w=>w.t===t)).find(Boolean)||{w:9,h:6},r=findFree(d.w,d.h);
+  if(!r){msg('No free space: remove or shrink something first.');e.target.value='';return}
+  const w={id:t,t,...r};curList().push(w);dirtyNow();rebuild();sel=w;renderInsp();fillEdbar()});
+$('edreset').addEventListener('click',()=>{LAY.sets[edSet].views[edView]=clone(DEFV[edView]);sel=null;renderInsp();dirtyNow();rebuild();fillEdbar();msg('This activity is back to the standard layout. Save to keep it.')});
+$('edsave').addEventListener('click',()=>{store.set('pd-layouts',JSON.stringify(LAY));dirty=false;$('edsave').textContent='Save';
+  msg(store.get('pd-layouts')?'Saved. The panel picks it up next time it starts, or straight away if it is open in the same profile.':'Could not save here (browser storage is off). Use Export instead.')});
+$('edexp').addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(LAY,null,1)],{type:'application/json'}));
+  a.download='pit-layouts.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)});
+$('edimp').addEventListener('change',async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;
+  const j=parseJ(await f.text());if(!j||!Array.isArray(j.sets)){msg('That file is not a layout export.');return}
+  LAY=cleanLay(j);edSet=0;sel=null;renderInsp();dirtyNow();rebuild();fillEdbar();msg(`Loaded ${LAY.sets.length} layout${LAY.sets.length===1?'':'s'}. Save to keep them.`)});
+$('eddone').addEventListener('click',()=>{if(dirty)msg('Not saved yet: press Save first, or Done again to leave without saving.');if(dirty&&!$('eddone')._warned){$('eddone')._warned=true;return}$('eddone')._warned=false;
+  if(dirty){LAY=cleanLay(parseJ(store.get('pd-layouts'))||CFG.layouts||null);dirty=false;$('edsave').textContent='Save';edSet=0}setEdit(false)});
+$('grid').addEventListener('pointerdown',e=>{if(edit&&e.target===$('grid'))select(null)});
+addEventListener('beforeunload',e=>{if(edit&&dirty){e.preventDefault();e.returnValue=''}});
+addEventListener('storage',e=>{if(e.key==='pd-voice'){try{Object.assign(VOX,JSON.parse(e.newValue||'{}'))}catch{}pickVoice()}
+  if(e.key==='pd-layouts'&&!edit){LAY=cleanLay(parseJ(e.newValue)||CFG.layouts||null);rebuild()}});
+$('pedit')?.addEventListener('click',()=>setEdit(true));
+
+/* ---------- Setup screen (?setup, or Setup in the app's tray menu): every setting in one place ---------- */
+const setupMode=q.has('setup');
+const host=window.chrome?.webview||null;   // set when running inside the Starboard
+let appState=null;
+const LINKTXT={'live':'Live','connecting':'Connecting','waiting for game':'Waiting for the game','no passphrase':'No passphrase found: turn on Game Telemetry in the game',
+  'passphrase rejected':'The game refused the passphrase','telemetry off':'Telemetry is off in user.cfg','busy':'The game is busy','in menu':'In the menus','loading':'Loading','off':'Off'};
+function saveSettings(){const o=parseJ(store.get('pd-settings'))||{};
+  o.look={style:look.skin,colour:look.colour,size:look.size};o.alerts={...CFG.alerts};o.dim={...CFG.dim};o.record={...CFG.record};o.preflight={...CFG.preflight};
+  o.lights={wled:{host:CFG.lights.wled.host},hue:{bridge:CFG.lights.hue.bridge,user:CFG.lights.hue.user,group:CFG.lights.hue.group}};
+  store.set('pd-settings',JSON.stringify(o));stMsg('Saved')}
+const stMsg=t=>{const e=$('st-msg');if(!e)return;e.textContent=t;clearTimeout(stMsg.t);stMsg.t=setTimeout(()=>e.textContent='',2500)};
+const SECTIONS=[['look','Look'],['screen','Screen and data'],['voice','Voice'],['alerts','Alerts'],['lights','Pit lighting'],['dim','Night dimming'],['more','Recorder and pre-flight'],['keys','Keys for taps'],['layout','Layout']];
+const KEYS=[['shield_f','Shields: front'],['shield_a','Shields: back'],['shield_l','Shields: left'],['shield_r','Shields: right'],['shield_reset','Shields: reset'],
+  ['power_wpn','Power to weapons'],['power_eng','Power to engines'],['power_shd','Power to shields'],['power_reset','Power: reset balance']];
+const MODK={AltRight:'ralt',AltLeft:'alt',ControlRight:'rctrl',ControlLeft:'ctrl',ShiftLeft:'shift',ShiftRight:'rshift'};
+const comboTxt=c=>c?c.split('+').map(x=>({ralt:'Right Alt',alt:'Alt',rctrl:'Right Ctrl',ctrl:'Ctrl',shift:'Shift',rshift:'Right Shift'}[x]||x.replace(/^Key|^Digit/,''))).join(' + '):'Not set';
+let stSec='look';
+function renderSetup(){
+  const P=$('setup');P.hidden=false;
+  P.innerHTML=`<div class="st-head"><h3>Settings</h3><span id="st-msg" role="status"></span><button id="st-close" type="button">Done</button></div>
+    <nav class="st-nav">${SECTIONS.filter(([k])=>k!=='screen'||host).map(([k,l])=>`<button type="button" data-s="${k}" aria-pressed="${k===stSec}">${l}</button>`).join('')}</nav>
+    <div id="st-body"></div>`;
+  P.querySelector('.st-nav').addEventListener('click',e=>{const k=e.target.dataset?.s;if(k){stSec=k;renderSetup()}});
+  $('st-close').addEventListener('click',()=>{if(host)host.postMessage({type:'close'});else{const u=new URL(location.href);u.searchParams.delete('setup');location.href=u.href}});
+  const B=$('st-body'),chk=(id,on,l)=>`<label class="ck2"><input id="${id}" type="checkbox"${on?' checked':''}> ${l}</label>`;
+  const sel=(id,l,opts,v)=>`<label>${l}<select id="${id}">${opts.map(([k,t])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const inp=(id,l,v,ph='',type='text')=>`<label>${l}<input id="${id}" type="${type}" value="${esc(v??'')}" placeholder="${esc(ph)}"></label>`;
+  const on=(id,ev,fn)=>$(id)?.addEventListener(ev,fn);
+  if(stSec==='look'){
+    B.innerHTML=sel('s-style','Style',[['holo','Holographic'],['crt','Amber CRT'],['mfd','Green MFD'],['glass','Glass'],['industrial','Industrial']],look.skin)
+      +sel('s-col','Colour',[['',"Style's own"],...COLS.map(c=>[c,c[0].toUpperCase()+c.slice(1)])],look.colour)
+      +sel('s-size','Text size',[['s','Small'],['m','Medium'],['l','Large'],['xl','Extra large'],['xxl','Huge']],look.size)
+      +'<p>The panel behind this box changes as you pick.</p>';
+    for(const[id,k]of[['s-style','skin'],['s-col','colour'],['s-size','size']])on(id,'change',e=>{look[k]=e.target.value;applyLook();saveSettings()});
+  }else if(stSec==='screen'){
+    const S2=appState||{monitors:[],monitor:'',feed:'demo',showAtStart:true,autostart:false,link:'',pass:'',actions:true,lan:false,lanUrl:'',lanPin:''};
+    const fk=S2.feed==='demo'?'demo':S2.feed==='game'?'game':'ws';
+    B.innerHTML=sel('s-mon','Show the panel on',S2.monitors.map(m=>[m.id,m.name]),S2.monitor)
+      +sel('s-feed','Data',[['game','Live from Star Citizen (built in)'],['demo','Demo feed (sample data)'],['ws','From a separate pit-bridge']],fk)
+      +`<div id="s-gw"${fk==='game'?'':' hidden'}>
+        <p>Game link: <b id="s-link">${esc(LINKTXT[S2.link]||S2.link||'starting')}</b></p>
+        <p>Passphrase: <b>${S2.pass==='setup'?'typed in here':S2.pass==='game'?'found in your game profile':'not found yet'}</b>. It is read from the game's own settings, so normally you leave this box empty.</p>
+        ${inp('s-pass','Passphrase (only if it is not found by itself)','','from the game: Options > Comms','password')}
+        <p><button id="s-passclr" type="button">Forget the typed passphrase</button></p>
+        ${chk('s-act',S2.actions!==false,'Let my button presses send actions to the game')}
+        <p>In the game turn on Game Telemetry (Options > Comms). For buttons, also add <code>server.game.telemetry.trigger.actions.enabled = 1</code> to <code>user.cfg</code>. The panel only reads the game; it never presses anything by itself.</p></div>`
+      +`<div id="s-brw"${fk==='ws'?'':' hidden'}>${inp('s-bridge','pit-bridge address',fk==='ws'?S2.feed:'ws://localhost:8790/pit','ws://localhost:8790/pit')}</div>`
+      +sel('s-pmode','Panel window',[['window','Normal window: resize, minimise, full screen (F11), close'],['kiosk','Borderless full screen that never takes focus from the game']],S2.panelMode||'window')+chk('s-lock',!!S2.lockPanel,'Lock the panel (it ignores the mouse; open Settings with Ctrl+Alt+S or the tray icon)')+chk('s-show',S2.showAtStart,'Show the panel when the app starts')+chk('s-auto',S2.autostart,'Start with Windows')
+      +`<h4>Tablet or phone</h4>`+chk('s-lan',!!S2.lan,'Let a tablet or phone on my Wi-Fi open the panel and press its buttons')
+      +(S2.lanError?`<p class="red-t">${esc(S2.lanError)}</p>`:'')+(S2.lan&&S2.lanUrl?`<p>On the tablet, open <b>${esc(S2.lanUrl)}</b> and type the code <b>${esc(S2.lanPin)}</b>. Windows may ask once whether to allow the app on private networks: say yes.</p>`:'')
+      +'<p>Changes apply to the panel straight away.</p>';
+    const send=(key,value)=>host?.postMessage({type:'setApp',key,value});
+    on('s-mon','change',e=>send('monitor',e.target.value));
+    on('s-feed','change',e=>{const v=e.target.value;$('s-brw').hidden=v!=='ws';$('s-gw').hidden=v!=='game';send('feed',v==='ws'?$('s-bridge').value.trim():v)});
+    on('s-bridge','change',e=>{if(/^wss?:\/\//i.test(e.target.value.trim()))send('feed',e.target.value.trim());else stMsg('The address starts with ws://')});
+    on('s-pass','change',e=>{const v=e.target.value.trim();e.target.value='';if(v&&!/^[\x20-\x7e]{1,128}$/.test(v)){stMsg('That does not look like a passphrase');return}if(v)send('passphrase',v)});
+    on('s-passclr','click',()=>send('passphrase',''));
+    on('s-act','change',e=>send('actions',e.target.checked));
+    on('s-lan','change',e=>send('lan',e.target.checked));on('s-lock','change',e=>send('lock',e.target.checked));on('s-pmode','change',e=>send('panelMode',e.target.value));
+    on('s-show','change',e=>send('showAtStart',e.target.checked));on('s-auto','change',e=>send('autostart',e.target.checked));
+  }else if(stSec==='voice'){B.innerHTML='<div id="s-voice" class="st-voice"></div>';renderVoice($('s-voice'))}
+  else if(stSec==='alerts'){const A=CFG.alerts;
+    B.innerHTML=chk('s-aon',A.on!==false,'Alerts on')+chk('s-aban',A.banner!==false,'Master warning and caution banner across the top')
+      +chk('s-aedge',A.edge!==false,'Glowing screen edge')+chk('s-aflash',A.flash!==false,'Flash the panel that has the problem')
+      +'<p>What counts as amber or red is set per gauge in the layout editor. The game\'s own warning lamps, low oxygen and radiation always count. Alerts show even when the screen is dimmed.</p>';
+    for(const[id,k]of[['s-aon','on'],['s-aban','banner'],['s-aedge','edge'],['s-aflash','flash']])on(id,'change',e=>{A[k]=e.target.checked;saveSettings();for(const g of GA)g.lv=-1})}
+  else if(stSec==='lights'){const L=CFG.lights;
+    B.innerHTML='<h4>WLED</h4>'+inp('s-wled','Controller address (more than one: separate with commas)',Array.isArray(L.wled.host)?L.wled.host.join(', '):L.wled.host,'192.168.1.60')
+      +`<p>Each panel state calls a WLED preset: idle 1, landed 2, quantum 3, combat 4, shields low 5, hit 6, missile 7, EVA 8, hazard 9. Make those presets in WLED first.</p>`
+      +'<h4>Philips Hue</h4>'+inp('s-hb','Bridge address',L.hue.bridge,'192.168.1.20')+inp('s-hu','User key',L.hue.user,'from the bridge, see below')+inp('s-hg','Room or group number',L.hue.group,'0 = all lights','number')
+      +'<p>To get a user key: press the bridge\'s link button, then within 30 seconds send <code>{"devicetype":"spacesimpit#panel"}</code> as a POST to <code>http://&lt;bridge&gt;/api</code> and copy the username it returns.</p>';
+    on('s-wled','change',e=>{const v=e.target.value.split(',').map(x=>x.trim()).filter(Boolean);L.wled.host=v.length>1?v:v[0]||'';saveSettings()});
+    on('s-hb','change',e=>{L.hue.bridge=e.target.value.trim();saveSettings()});on('s-hu','change',e=>{L.hue.user=e.target.value.trim();saveSettings()});
+    on('s-hg','change',e=>{L.hue.group=+e.target.value||0;saveSettings()})}
+  else if(stSec==='dim'){const D=CFG.dim;
+    B.innerHTML=chk('s-don',!!D.from,'Dim the panel at night')+inp('s-dfrom','From',D.from||'22:30','','time')+inp('s-dto','Until',D.to||'07:00','','time')
+      +`<label>Brightness <b id="s-dlv-n">${D.level}%</b><input id="s-dlv" type="range" min="5" max="100" step="5" value="${D.level}"></label>
+      <p>pit-bridge can also dim it from a Stream Deck key.</p>`;
+    const upd=()=>{D.from=$('s-don').checked?$('s-dfrom').value||'22:30':'';D.to=$('s-dto').value||'07:00';D.level=+$('s-dlv').value;tx('s-dlv-n',D.level+'%');saveSettings();applyDim()};
+    for(const id of['s-don','s-dfrom','s-dto','s-dlv'])on(id,'change',upd);on('s-dlv','input',()=>tx('s-dlv-n',$('s-dlv').value+'%'))}
+  else if(stSec==='more'){const R=CFG.record;
+    B.innerHTML='<h4>Flight recorder</h4>'+chk('s-ron',R.on,'Record live sessions')+inp('s-rhz','Snapshots per second',R.hz,'2','number')+inp('s-rk','Sessions to keep',R.keep,'5','number')
+      +'<p>Play them back from Replay a session.</p><h4>Pre-flight</h4>'+chk('s-pf',CFG.preflight.on,'Show the pre-flight checklist when I sit in a landed ship');
+    on('s-ron','change',e=>{R.on=e.target.checked;saveSettings()});on('s-rhz','change',e=>{R.hz=clamp(+e.target.value||2,.5,10);saveSettings()});
+    on('s-rk','change',e=>{R.keep=clamp(Math.round(+e.target.value||5),1,50);saveSettings()});on('s-pf','change',e=>{CFG.preflight.on=e.target.checked;saveSettings()})}
+  else if(stSec==='keys'){const K=(appState&&appState.keys)||{};
+    B.innerHTML='<p>The game has no action for shield faces or power balance, so on a tablet those taps press <b>your own</b> Star Citizen key binding instead, once per tap, and only while Star Citizen is the window in front. Click a box, then press the key you use in the game.</p>'
+      +KEYS.map(([id,l])=>`<label>${l}<span class="krow"><button type="button" class="kbtn" data-k="${id}">${esc(comboTxt(K[id]))}</button><button type="button" class="kclr" data-k="${id}">Clear</button></span></label>`).join('')
+      +'<p>Taps on the tablet that the game does support (power on and off, landing gear, doors, flight assists, gimbals) need no keys.</p>';
+    for(const el of B.querySelectorAll('.kclr'))el.addEventListener('click',()=>{host?.postMessage({type:'setApp',key:'key',value:{id:el.dataset.k,combo:''}})});
+    for(const el of B.querySelectorAll('.kbtn'))el.addEventListener('click',()=>{
+      const held=new Set();el.textContent='Press the key… (Esc cancels)';el.classList.add('wait');
+      const dn=e=>{e.preventDefault();e.stopPropagation();
+        if(e.code==='Escape'){done();renderSetup();return}
+        if(MODK[e.code]){held.add(MODK[e.code]);return}
+        const combo=[...held,e.code].join('+');done();host?.postMessage({type:'setApp',key:'key',value:{id:el.dataset.k,combo}})};
+      const upk=e=>{if(MODK[e.code])held.delete(MODK[e.code])};
+      const done=()=>{removeEventListener('keydown',dn,true);removeEventListener('keyup',upk,true);el.classList.remove('wait')};
+      addEventListener('keydown',dn,true);addEventListener('keyup',upk,true)});
+    if(!host)B.insertAdjacentHTML('afterbegin','<p>Keys can only be set in the Starboard.</p>');
+  }
+  else if(stSec==='layout'){
+    B.innerHTML=`<p>Move and resize panels, add gauges (bar, dial, needle, LED or number) for any value, set their warning limits and callouts, and make layouts for each activity and ship.</p>
+      <button id="s-edit" type="button" class="pri">Open the layout editor</button>
+      <p>Layouts: ${LAY.sets.map(z=>esc(z.name)).join(', ')}.</p>`;
+    on('s-edit','click',()=>{const u=new URL(location.href);u.searchParams.delete('setup');u.searchParams.set('edit','');location.href=u.href.replace('edit=','edit')})}
+}
+if(host){host.addEventListener('message',e=>{const m=e.data;if(m&&m.type==='app'){appState=m;if(setupMode&&(stSec==='screen'||stSec==='keys')&&!document.querySelector('.kbtn.wait')&&!document.activeElement?.closest('#st-body input'))renderSetup()}});host.postMessage({type:'getApp'})}
+addEventListener('storage',e=>{if(e.key==='pd-settings'&&!setupMode&&!edit)location.reload()});
+/* ---------- render ---------- */
+const LINKMSG={'waiting for game':['Waiting for game','amb'],'no passphrase':['No telemetry passphrase','red'],'passphrase rejected':['Passphrase refused','red'],
+  'telemetry off':['Game telemetry is off','red'],'busy':['Game busy','amb'],'in menu':['In the menus','amb'],'loading':['Loading','amb']};
+function render(){
+  const now=performance.now(),s=S.ship,reg=S.game.regime||'unknown';
+  const stale=!demo&&(now-lastMsg>2500);
+  document.body.classList.toggle('stale',stale);
+  const c=$('conn');
+  if(replay){c.textContent='Replay';c.className='tag amb'}
+  else if(demo){c.textContent='Demo feed';c.className='tag amb'}
+  else if(!ws||ws.readyState!==1){c.textContent='Waiting for bridge';c.className='tag red'}
+  else if(bstat==='incompatible build'){c.textContent='Incompatible build';c.className='tag red'}
+  else if(stale&&LINKMSG[bstat]){c.textContent=LINKMSG[bstat][0];c.className='tag '+LINKMSG[bstat][1]}
+  else if(stale){c.textContent=bstat==='waiting for game'?'Waiting for game':'No data';c.className='tag amb'}
+  else{c.textContent='Live';c.className='tag on'}
+  const auto=pfWant()?'pre':reg==='onfoot'?'foot':reg==='eva'?'eva':reg==='atmo'||reg==='space'?'flight':(view||'flight');
+  const want=edit?edView:viewMode==='auto'?auto:viewMode;
+  for(const[k,el]of Object.entries(tabs))el.setAttribute('aria-pressed',String(k===viewMode));
+  if(want!==view){view=want;if(!ro)buildBtns(view)}
+  ensureGrid(edit?LAY.sets[edSet]||LAY.sets[0]:liveSet(),view);
+  if(performance.now()>sayUntil)$('say').hidden=true;
+  tx('loc',[S.loc.body,S.loc.zone].filter(Boolean).join(' › ')||'Awaiting location');
+  tx('mode',s.mode||'—');cls('mode','tag '+(s.mode==='SCM'?'on':''));$('mode').hidden=view==='foot'||view==='eva';
+  tx('reg',REG[reg]||reg);cls('reg','tag '+(reg==='eva'?'amb':''));
+  cls('arm','tag '+(S.loc.armistice?'on':''));
+  tx('cs','CS '+(S.loc.crimeStat|0));cls('cs','tag '+(S.loc.crimeStat>0?'red':''));
+  tx('clock',new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
+  // contract strip
+  const K=S.contract,left=K.expires?(K.expires-clockNow())/1000:null;
+  const ch=K.title?`<b>${esc(K.title)}</b> · ${esc(K.objective||'')}`:'No contract tracked';
+  if($('cobj').dataset.h!==ch){$('cobj').dataset.h=ch;$('cobj').innerHTML=ch}
+  tx('cdone',K.total?`${K.done|0}/${K.total}`:'');tx('cleft',left!=null?mmss(left)+' left':'');$('cleft').classList.toggle('amb-t',left!=null&&left<600);
+  // stream health
+  const d=S.debug;
+  const perf=[['FPS',d.fps,d.fps<45],['Frame',d.frameMs!=null?d.frameMs.toFixed(1)+' ms':null,d.frameMs>22],['GPU',d.gpuMs!=null?d.gpuMs.toFixed(1)+' ms':null,d.gpuMs>20],
+    ['VRAM',d.vramUsed!=null?`${d.vramUsed.toFixed(1)}/${d.vramTotal??'?'} GB`:null,d.vramTotal&&d.vramUsed/d.vramTotal>.92],['Ping',d.ping!=null?d.ping+' ms':null,d.ping>150],
+    ['Loss',d.loss!=null?d.loss.toFixed(1)+'%':null,d.loss>1],['Server',d.serverFps!=null?d.serverFps+' fps':null,d.serverFps<15],['Lights',lightKey||null,false],['Rec',REC.db&&!replay?'on':null,false]].filter(r=>r[1]!=null);
+  const ph=perf.map(([l,v,b])=>`<span${b?' class="amb-t"':''}>${l} <b${b?' class="amb-t"':''}>${esc(v)}</b></span>`).join('');
+  if($('perfi').dataset.h!==ph){$('perfi').dataset.h=ph;$('perfi').innerHTML=ph}
+
+  {
+    if(dialMax!==s.navMax)buildDial(s.navMax||1250,s.scmMax||220);
+    const sp=Math.max(0,s.speed||0);
+    $('spdarc').setAttribute('stroke-dasharray',`${(clamp(sp/dialMax,0,1)*100).toFixed(2)} 100`);
+    $('spdarc').style.stroke=sp>s.scmMax&&s.mode==='SCM'?'var(--amb)':'var(--cy)';
+    tx('spdn',f0(sp));tx('spdq',S.qt.state==='traveling'?'QUANTUM':s.ifcs.cruise?'CRUISE':s.boost.engaged?'BOOST':'');tx('spdmode',s.mode||'');
+    drawHdg(s.heading||0);tx('hdgn',String(Math.round(s.heading||0)%360).padStart(3,'0')+'°');
+    tx('shipname',[s.manufacturer,s.name].filter(Boolean).join(' '));
+    for(const k of['f','a','l','r']){const v=clamp(s.shields?.[k]??0,0,1),el=$('F'+k);
+      el.style.stroke=v<.05?'var(--red)':v<.3?'var(--amb)':'var(--cy)';el.setAttribute('stroke-opacity',(.25+.75*v).toFixed(2));
+      if(prevF[k]!=null&&v<prevF[k]-.02){el.classList.add('hit');setTimeout(()=>el.classList.remove('hit'),220)}
+      prevF[k]=v;tx('T'+k,pct(v))}
+    $('hullshape').style.stroke=s.hull<.5?'var(--red)':s.hull<.8?'var(--amb)':'var(--cy)';
+    const W=s.wpn||{};tx('wpre',W.preset||'—');tx('wrdy',W.total!=null?`${W.ready??0}/${W.total}`:'—');
+    $('wrdy').classList.toggle('amb-t',W.total>0&&W.ready<W.total&&s.power.Wpn!==false);
+    tx('cmd',s.cm?.decoy??'—');tx('cmn',s.cm?.noise??'—');
+    tx('tgim',W.gimbalLocked?'Gimbals locked':'Gimbals free');cls('tgim','tag '+(W.gimbalLocked?'amb':'on'));
+    tx('tstg',W.stagger?'Staggered fire':'Fire together');cls('tstg','tag '+(W.stagger?'on':''));
+    const role=S.player.role;tx('trole',role&&role!=='pilot'?role[0].toUpperCase()+role.slice(1)+' seat':'');$('trole').hidden=!role||role==='pilot';
+    drawPower('pwr',s.power);
+    setBar('fh',s.fuel.h2,s.fuel.h2<.2?'amb':'');tx('fhn',pct(s.fuel.h2));
+    setBar('fq',s.fuel.qt,s.fuel.qt<.2?'amb':'');tx('fqn',pct(s.fuel.qt));
+    const B=s.boost||{};setBar('fb',B.reserve,B.critical?'red':B.reserve<.25?'amb':'');tx('fbn',pct(B.reserve));
+    $('fb').lastElementChild.style.width=pct(B.output)+'%';
+    tx('bstout',B.engaged?`Output ${pct(B.output)}%`:'');
+    $('bsttag').hidden=!(B.engaged||B.critical);tx('bsttag',B.critical?'Critical':'Engaged');cls('bsttag','tag '+(B.critical?'red':'on'));
+    const Q=S.qt,qs=Q.state||'idle';
+    $('qtring').setAttribute('stroke-dasharray',`${(clamp(Q.spool||0,0,1)*100).toFixed(1)} 100`);
+    $('qtcal').setAttribute('stroke-dasharray',`${(clamp(Q.calib||0,0,1)*100).toFixed(1)} 100`);
+    tx('qtpct',qs==='traveling'?'QT':qs==='aligning'?pct(Q.calib):pct(Q.spool));
+    tx('qtst',{off:'Drive off',idle:'Ready',aligning:'Calibrating',traveling:'In quantum',cooldown:'Cooldown'}[qs]||qs);
+    $('qtst').style.color=qs==='aligning'||qs==='cooldown'?'var(--amb)':qs==='off'?'var(--dim)':'var(--cy)';
+    tx('qtdest',Q.dest?'To '+Q.dest:'No destination');tx('qtdist',dist(Q.dist));tx('qteta',Q.eta!=null?mmss(Q.eta):'—');
+    IF.forEach(([l,on,warn],i)=>{tx('I'+i,typeof l==='function'?l(S):l);const isOn=!!on(S),isW=!!(warn&&warn(S));cls('I'+i,'tile'+(isW?' warn':isOn?' on':''))});
+    for(const[k]of ANN){
+      if(k==='gear'){tx('Lgear',s.gear==='down'?'Gear down':s.gear==='moving'?'Gear moving':'Gear');cls('Lgear',s.gear==='down'?'lamp cy':s.gear==='moving'?'lamp amb flash':'lamp')}
+      else if(k==='doors'){tx('Ldoors',s.doors==='open'?'Doors open':s.doors==='moving'?'Doors moving':'Doors');cls('Ldoors',s.doors==='open'?'lamp amb':s.doors==='moving'?'lamp amb flash':'lamp')}
+      else cls('L'+k,lampCls(s.ann?.[k]))}
+  }{
+    tx('pfship',[s.manufacturer,s.name].filter(Boolean).join(' ')||'Your ship');tx('pfloc',[S.loc.zone,S.loc.body].filter(Boolean).join(' · '));
+    let req=0,done=0;
+    PF.forEach(([,f,k],i)=>{const ok=!!f(S);if(k===1){req++;if(ok)done++}cls('ck'+i,'ck'+(ok?' ok':k===0?' warn':k===2?' info':''));
+      tx('cks'+i,k===1?(ok?'Done':'Waiting'):k===0?(ok?'OK':'Check'):(ok?'On':'Off'))});
+    tx('pfcount',`${done}/${req}`);const go=done===req;tx('pfready',go?'Ready for take-off':'Checking systems');cls('pfready','pfready'+(go?' go':''));
+  }{
+    const p=S.player,E=S.env,eva=view==='eva',est=o2est;
+    tx('o2est',est!=null?`O₂ about ${mmss(est)} left`:'');$('o2est').classList.toggle('amb-t',est!=null&&est<300);$('o2est').classList.toggle('red-t',est!=null&&est<120);
+    $('vo2').style.order=eva?0:1;$('vo2').classList.toggle('o2',eva);
+    tx('vo',pct(p.o2));setBar('vob',p.o2,p.o2<.2?'red':p.o2<.4?'amb':'');
+    tx('vh',pct(p.health));setBar('vhb',p.health,p.health<.3?'red':p.health<.6?'amb':'');
+    tx('vhu',pct(p.hunger));setBar('vhub',p.hunger,p.hunger>.8?'red':p.hunger>.6?'amb':'');
+    tx('vth',pct(p.thirst));setBar('vthb',p.thirst,p.thirst>.8?'red':p.thirst>.6?'amb':'');
+    tx('vhr',f0(p.heartRate));$('vhr').classList.toggle('amb-t',p.heartRate>150);
+    tx('vt',p.temp==null?'—':Math.round(p.temp));
+    tx('preg',eva?'EVA':'On foot');cls('preg','tag '+(eva?'amb':'on'));
+    tx('plocn',S.loc.zone||S.loc.body||'—');tx('plocz',[S.loc.body,S.loc.jurisdiction].filter(Boolean).join(' · ')||'—');
+    const r=E.radiation,rl=r==null?'':r>=1.5?'Critical':r>=.7?'Danger':r>=.3?'Warning':'Safe',rc=r>=.7?' red-t':r>=.3?' amb-t':'';
+    tx('erad',r==null?'—':r.toFixed(2));tx('eradw',rl);cls('erad','num big'+rc);cls('eradw','sub'+rc);
+    tx('etmp',E.extTemp==null?'—':Math.round(E.extTemp));
+    tx('ebr',E.breathable==null?'—':E.breathable?'Breathable':'Hazardous');$('ebr').classList.toggle('amb-t',E.breathable===false);
+    tx('egr',E.gravity==null?'—':E.gravity.toFixed(2));tx('epr',E.pressure==null?'—':f0(E.pressure));
+    tx('elt',E.lightAmp?'On':'Off');
+    tx('envst',r>=.3||E.breathable===false?'Hazard':'');cls('envst',r>=.7?'red-t':'amb-t');
+    tx('ptitle',K.title?[K.title,K.giver].filter(Boolean).join(' · '):'');tx('pobj',K.title?(K.objective||''):'No contract tracked');
+    tx('pdone',K.total?`${K.done|0}/${K.total}`:'—');tx('pleft',left!=null?mmss(left):'—');$('pleft').classList.toggle('amb-t',left!=null&&left<600);
+    tx('suec',p.uec==null?'—':f0(p.uec));tx('scs',S.loc.crimeStat|0);
+    const du=sess&&sess.uec!=null&&sess.uec0!=null?sess.uec-sess.uec0:null;
+    tx('sessline',sess?`This session: ${du==null?'':(du>=0?'+':'')+f0(du)+' aUEC · '}${sess.contracts} contract${sess.contracts===1?'':'s'} · ${mmss(sess.flown)} flown`:'');
+    const sh=s.shields||{},avg=['f','a','l','r'].reduce((a,k)=>a+(sh[k]??0),0)/4;
+    tx('psn',s.name||'');tx('lsh',pct(s.hull)+'%');tx('lss',pct(avg)+'%');tx('lsq',pct(s.fuel.qt)+'%');
+  }
+  upGauges();upAlerts(now);
+  if(!ro&&btnSet)for(const b of BTN[btnSet]){const el=$('B'+b.id);if(!el)continue;const st=el.querySelector('.st'),pd=pend[b.id];
+    const on=b.on?!!b.on(S):null;el.classList.toggle('on',!!on);
+    if(pd){if(pd.before!==null&&on!==pd.before){delete pend[b.id];el.classList.remove('sent')}
+      else if(now>pd.until){delete pend[b.id];el.classList.remove('sent');if(pd.before!==null){el.classList.add('nochg');setTimeout(()=>el.classList.remove('nochg'),2000)}}}
+    const txt=el.classList.contains('nochg')?'No change':pend[b.id]?'Sent':b.on?(on?'On':'Off'):'Hold';
+    if(st.textContent!==txt)st.textContent=txt;
+    el.classList.toggle('na',!demo&&!b.rig&&(stale||S.game.state==='menu'||S.game.state==='loading'));
+  }
+}
+applyLook();
+setInterval(()=>{if(demo)demoTick();if(replay)replayTick();sense();render()},50);
+if(demo)demoTick();
+render();
+if(edit0)setEdit(true);
+if(setupMode){document.body.classList.add('setup');renderSetup()}
+}
+</script>
+</body>
+</html>

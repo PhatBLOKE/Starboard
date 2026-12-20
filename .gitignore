@@ -1,0 +1,9 @@
+# Your own settings (may hold a Hue bridge key or LAN addresses)
+config.js
+# Exports from the panel
+pit-layouts.json
+pit-recording-*.json
+# Build output (attach to a GitHub Release instead)
+*.exe
+installer/files/
+SpaceSimPit-Panel-Setup.exe

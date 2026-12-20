@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SpaceSimPit Link: the game link and panel server without the Windows app (Linux, or any OS).
+       Build: dotnet publish -c Release -r linux-x64 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>starboard</AssemblyName>
+    <RootNamespace>SpaceSimPit</RootNamespace>
+    <Version>1.3.0</Version>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../app/GameLink.cs" Link="GameLink.cs" />
+    <Compile Include="../app/LanServer.cs" Link="LanServer.cs" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="All" />
+    <Protobuf Include="../app/proto/sc/game/telemetry/v1/*.proto" ProtoRoot="../app/proto" GrpcServices="Client" />
+  </ItemGroup>
+</Project>
