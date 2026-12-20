@@ -116,9 +116,9 @@ FunctionEnd
 
 Function .onInit
   InitPluginsDir
-  nsExec::Exec 'taskkill /IM "${EXE}" /F'
-  nsExec::Exec 'taskkill /IM "${OLDEXE}" /F'
-  nsExec::Exec 'taskkill /IM "${MIDEXE}" /F'
+  nsExec::Exec 'taskkill /IM "${EXE}" /T /F'
+  nsExec::Exec 'taskkill /IM "${OLDEXE}" /T /F'
+  nsExec::Exec 'taskkill /IM "${MIDEXE}" /T /F'
 FunctionEnd
 
 Section "-WebView2"
@@ -310,8 +310,8 @@ FunctionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Function un.onInit
-  nsExec::Exec 'taskkill /IM "${EXE}" /F'
-  nsExec::Exec 'taskkill /IM "${OLDEXE}" /F'
+  nsExec::Exec 'taskkill /IM "${EXE}" /T /F'
+  nsExec::Exec 'taskkill /IM "${OLDEXE}" /T /F'
 FunctionEnd
 
 Section "Uninstall"
