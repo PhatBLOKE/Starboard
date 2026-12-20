@@ -443,7 +443,10 @@ sealed class PageWindow : Form
         w.DownloadStarting += (_, e) => { e.Handled = true; };
         w.WebMessageReceived += (_, e) =>
         {
-            try { using var d = JsonDocument.Parse(e.WebMessageAsJson); Message?.Invoke(this, d.RootElement.Clone()); } catch { }
+            // handle it after WebView2's event returns: opening windows or making new WebView2s inside its event can hang the input
+            JsonElement el;
+            try { using var d = JsonDocument.Parse(e.WebMessageAsJson); el = d.RootElement.Clone(); } catch { return; }
+            BeginInvoke(() => { try { Message?.Invoke(this, el); } catch { } });
         };
         w.Navigate(url);
     }
