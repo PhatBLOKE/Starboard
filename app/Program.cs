@@ -210,6 +210,7 @@ sealed class TrayApp : ApplicationContext
         var q = new List<string>();
         q.Add(S.Feed.StartsWith("ws", StringComparison.OrdinalIgnoreCase) ? "bridge=" + Uri.EscapeDataString(S.Feed) : S.Feed == "game" ? "app" : "demo");
         if (S.LockPanel && extra.Length == 0) q.Add("lock");
+        if (S.PanelMode == "kiosk" && extra.Length == 0) q.Add("kiosk");
         if (extra.Length > 0) q.Add(extra);
         return $"https://{Host}/index.html?" + string.Join("&", q);
     }

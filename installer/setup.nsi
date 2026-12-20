@@ -3,7 +3,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !define APP "Starboard"
-!define VER "1.4.1"
+!define VER "1.4.2"
 !define EXE "Starboard.exe"
 !define MIDEXE "Star Citizen Telemetry App.exe"
 !define MIDKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\StarCitizenTelemetryApp"
@@ -50,6 +50,9 @@ VIAddVersionKey "LegalCopyright" "MIT licence. Unofficial fan project, not made 
 !insertmacro MUI_PAGE_LICENSE "${SRC}/ABOUT.txt"
 !insertmacro MUI_PAGE_LICENSE "${SRC}/LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
+!define MUI_PAGE_HEADER_TEXT "Choose what to install"
+!define MUI_PAGE_HEADER_SUBTEXT "Tick Voice Copilot here if you want to talk to your ship."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Starboard is always installed. Tick Voice Copilot (optional) to add the free voice copilot as well; you can also install it later by running this installer again."
 !insertmacro MUI_PAGE_COMPONENTS
 !define MUI_PAGE_HEADER_TEXT "Voice Copilot: what it does and why"
 !define MUI_PAGE_HEADER_SUBTEXT "Only shown because you ticked Voice Copilot. Nothing has been installed yet."

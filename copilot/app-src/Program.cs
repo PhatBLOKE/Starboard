@@ -16,6 +16,8 @@ static class Program
         using var single = new Mutex(true, "SCVoiceCopilot.single", out bool first);
         if (!first) { MessageBox.Show("SC Voice Copilot is already running. Look for its icon by the clock.", "SC Voice Copilot"); return; }
         ApplicationConfiguration.Initialize();
+        // install the UI thread's context first, so background threads (hooks, audio, game link) can hand work back to it
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         Application.Run(new Copilot());
     }
 }
@@ -106,7 +108,7 @@ sealed class Copilot : ApplicationContext
         {
             Mic?.Dispose();
             Mic = new AudioIn(S.MicDevice) { Mode = S.TalkMode, Sensitivity = S.VoiceSensitivity };
-            Mic.Clip += pcm => _ = Turn(pcm);
+            Mic.Clip += pcm => _ = Task.Run(() => Turn(pcm));   // never on the audio or UI thread
             Mic.ListeningChanged += on => Post(() => tray.Text = on ? "SC Voice Copilot: listening…" : "SC Voice Copilot");
         }
         catch (Exception e) { Mic = null; Say("No microphone: " + e.Message); }

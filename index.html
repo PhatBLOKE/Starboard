@@ -730,8 +730,9 @@ if(appCtl){
   $('b-set').addEventListener('click',()=>window.chrome.webview.postMessage({type:'open',what:'setup'}));
   $('b-lay').addEventListener('click',()=>window.chrome.webview.postMessage({type:'open',what:'edit'}));
   addEventListener('keydown',e=>{if(e.key==='F11'){e.preventDefault();window.chrome.webview.postMessage({type:'fullscreen'})}});
-  // the pointer shows while you use it and hides again after 3 s
-  let hideT=0;addEventListener('pointermove',()=>{document.body.classList.add('mouse');clearTimeout(hideT);hideT=setTimeout(()=>document.body.classList.remove('mouse'),3000)});
+  // in the borderless no-focus panel the pointer hides 3 s after you stop moving it; in a normal window it always shows
+  if(q.has('kiosk')){let hideT=0;addEventListener('pointermove',()=>{document.body.classList.add('mouse');clearTimeout(hideT);hideT=setTimeout(()=>document.body.classList.remove('mouse'),3000)})}
+  else document.body.classList.add('mouse');
 }
 
 /* ---------- touch: tap a gauge to act (one tap = one press; the panel never presses anything by itself) ---------- */
