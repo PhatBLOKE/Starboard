@@ -3,7 +3,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !define APP "Starboard"
-!define VER "1.4.4"
+!define VER "1.4.5"
 !define EXE "Starboard.exe"
 !define MIDEXE "Star Citizen Telemetry App.exe"
 !define MIDKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\StarCitizenTelemetryApp"

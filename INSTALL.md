@@ -193,7 +193,8 @@ Your settings live in `%LOCALAPPDATA%\SpaceSimPit`. Delete that folder to remove
 
 | You see | Do this |
 |---|---|
-| The mouse and keyboard lock up, or the screen freezes, when a Starboard window opens | Press **Ctrl+Alt+Del** and use the arrow keys to **Sign out**. Then right-click Starboard's tray icon and tick **Safe graphics**: it draws without the graphics card. Updating your graphics driver may also fix it. Please report it on Issues. |
+| Discord or NVIDIA Broadcast picks up noise, or music bleeds into voice chat, while the panel is open | The panel was sharing the graphics card with NVIDIA Broadcast. Since 1.4.5 the CPU paints the panel and the card only shows it (**Drawing: Shared**, the default). If it still happens, right-click the tray icon, open **Drawing** and pick **CPU only**. |
+| The mouse and keyboard lock up, or the screen freezes, when a Starboard window opens | Press **Ctrl+Alt+Del** and use the arrow keys to **Sign out**. Then right-click Starboard's tray icon, open **Drawing** and pick **CPU only**: it draws without the graphics card. Updating your graphics driver may also fix it. Please report it on Issues. |
 | **Waiting for game** | Star Citizen isn't running yet, or you're still loading. It turns **Live** once you're in the game. |
 | **No telemetry passphrase** / *No passphrase found* | Turn on **Game Telemetry** in the game (Options > Comms). Still nothing? Copy the passphrase from that screen into Settings > Screen and data. |
 | **Passphrase refused** | The game changed it. Clear the box in Settings (**Forget the typed passphrase**) so Starboard reads the new one, or paste the new one in. |

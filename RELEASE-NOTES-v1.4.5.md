@@ -1,0 +1,18 @@
+# Starboard 1.4.5 (pre-release)
+
+*An unofficial telemetry dashboard for Star Citizen. Not made by or affiliated with Cloud Imperium Games.*
+
+## Lighter on the graphics card
+- **Drawing is now shared by default:** the CPU paints the panel and the graphics card only puts the finished picture on screen. This stops the panel fighting NVIDIA Broadcast (noise or music bleeding into Discord) and other GPU tools.
+- Tray menu **Drawing (restarts)** lets you pick: **Shared** (default), **CPU only** (no graphics card at all), or **Graphics card only**. This replaces the 1.4.4 "Safe graphics" switch.
+- The panel does about half the work it did: it updates 10 times a second instead of 20, stops completely when minimised, only redraws what changed, and no longer runs non-stop animations (warning lights blink twice a second instead).
+
+## Fixes from 1.4.3 and 1.4.4
+- Settings and layout messages from the page are handled after the page event returns, to avoid a stall when Settings opens.
+- Restarting after a drawing change now waits for the old copy to close.
+
+## Files
+- `Starboard-Setup.exe`: Windows installer (Voice Copilot optional, unticked).
+- `Starboard-Portable.zip`: Windows, no install.
+- `starboard-linux-x64.tar.gz`: Linux panel.
+- `Starboard-AI-Box-Linux.tar.gz`: optional AI box for the Voice Copilot.
