@@ -485,7 +485,7 @@ body.edit #pick,body.edit #alert,body.edit #edge{display:none!important}
   <button id="pedit" type="button">Edit layout</button>
   <code id="pline"></code>
 </div>
-<div id="sum" hidden><div class="p"><h2>Session summary <b id="sumwhen"></b></h2><div id="sumgrid"></div><p class="sub">Shown until the game is back.</p></div></div>
+<div id="sum" hidden><div class="p"><h2>Session summary <b id="sumwhen"></b></h2><div id="sumgrid"></div><p class="sub">Shown until the game is back. Tap or click to close.</p></div></div>
 <div id="rp" hidden>
   <select id="rpsel" aria-label="Recording"><option value="">Loading recordings</option></select>
   <button id="rpplay" type="button">Play</button>
@@ -997,7 +997,8 @@ function showSummary(x){
   const cells=[['Session',mmss((x.end-x.start)/1000)],['Time flown',mmss(x.flown)],['aUEC',du==null?'—':(du>=0?'+':'')+f0(du)],['Contracts',x.contracts],['Objectives',x.objectives],
     ['Quantum jumps',x.qtJumps],['Quantum distance',dist(x.qtDist)],['Peak G',x.maxG.toFixed(1)],['Hits taken',x.hits],['Deaths',x.deaths]];
   $('sumgrid').innerHTML=cells.map(([l,v])=>`<div><div class="lbl">${l}</div><span class="num big">${esc(v)}</span></div>`).join('');
-  tx('sumwhen',`${hm(x.start)} to ${hm(x.end)}`);$('sum').hidden=false}
+  tx('sumwhen',`${hm(x.start)} to ${hm(x.end)}`);$('sum').hidden=false;clearTimeout(showSummary.t);if(demo)showSummary.t=setTimeout(()=>$('sum').hidden=true,8000)}
+$('sum').addEventListener('click',()=>$('sum').hidden=true);
 function lightFor(now){const s=S.ship,reg=S.game.regime,inShip=reg==='atmo'||reg==='space',sh=s.shields||{};
   if(inShip&&/^major/.test(s.ann?.misl||''))return'missile';
   if(inShip&&now-lastHitT<1200)return'hit';

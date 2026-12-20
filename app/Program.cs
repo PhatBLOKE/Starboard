@@ -18,7 +18,7 @@ public sealed class Settings
     public bool Actions { get; set; } = true;          // let button presses send game actions
     public bool Lan { get; set; } = false;
     public bool LockPanel { get; set; } = false;
-    public string Drawing { get; set; } = "shared";   // shared = CPU paints, graphics card only shows the result; cpu = no graphics card; gpu = graphics card does it all
+    public string Drawing { get; set; } = "cpu";   // cpu = no graphics card (default: shared still upset NVIDIA Broadcast); shared = CPU paints, card shows; gpu = card does it all
     public string PanelMode { get; set; } = "window";  // window: normal window (resize, minimise, maximise, close) | kiosk: borderless full screen that never takes focus
     public int[]? PanelBounds { get; set; }            // last normal size and place of the panel window
     public bool PanelMaximised { get; set; } = true;
@@ -382,7 +382,7 @@ sealed class TrayApp : ApplicationContext
         m.Items.Add("Replay a session…", null, (_, _) => ShowReplay());
         m.Items.Add(new ToolStripSeparator());
         var draw = new ToolStripMenuItem("Drawing (restarts)");
-        foreach (var (key, name) in new[] { ("shared", "Shared: CPU paints, graphics card shows (default)"), ("cpu", "CPU only (no graphics card)"), ("gpu", "Graphics card only") })
+        foreach (var (key, name) in new[] { ("cpu", "CPU only (default)"), ("shared", "Shared: CPU paints, graphics card shows"), ("gpu", "Graphics card only") })
             draw.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, _) =>
             {
                 if (S.Drawing == key) return;
