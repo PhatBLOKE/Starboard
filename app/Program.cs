@@ -294,6 +294,12 @@ sealed class TrayApp : ApplicationContext
         }
         if (type is "getApp" or "setApp") from.Post(AppState());
         if (type == "feedHello") { from.Post(new { type = "status", status = link?.Status ?? "off" }); if (lastFrame != null) from.PostJson(lastFrame); }
+        if (type == "goveeScan") { _ = GoveeLan.Scan().ContinueWith(t => ui.Post(_ => from.Post(new { type = "goveeFound", list = t.IsCompletedSuccessfully ? t.Result.Select(l => new { ip = l.Ip, sku = l.Sku }).ToArray() : Array.Empty<object>() }), null)); return; }
+        if (type == "govee" && m.TryGetProperty("state", out var gst))
+        {
+            var ips = m.TryGetProperty("ips", out var gi) && gi.ValueKind == JsonValueKind.Array ? gi.EnumerateArray().Select(e => e.GetString() ?? "").ToList() : new List<string>();
+            var copy = gst.Clone(); _ = Task.Run(() => GoveeLan.Apply(ips, copy)); return;
+        }
         if (type is "action" or "key") _ = Act(m).ContinueWith(t => { if (t.Result != null) ui.Post(_ => from.Post(t.Result), null); });
     }
 

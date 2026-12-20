@@ -544,7 +544,9 @@ const CFG=deep({
   lights:{wled:{host:'',presets:{idle:1,landed:2,quantum:3,combat:4,shields:5,hit:6,missile:7,eva:8,hazard:9}},
     hue:{bridge:'',user:'',group:0,states:{idle:{on:true,bri:110,ct:370},landed:{on:true,bri:150,ct:420},quantum:{on:true,bri:200,hue:46000,sat:254},
       combat:{on:true,bri:200,hue:0,sat:254},shields:{on:true,bri:220,hue:7000,sat:254},hit:{on:true,bri:254,hue:0,sat:254,alert:'select'},
-      missile:{on:true,bri:254,hue:0,sat:254,alert:'lselect'},eva:{on:true,bri:120,hue:32000,sat:200},hazard:{on:true,bri:220,hue:7000,sat:254,alert:'lselect'}}}},
+      missile:{on:true,bri:254,hue:0,sat:254,alert:'lselect'},eva:{on:true,bri:120,hue:32000,sat:200},hazard:{on:true,bri:220,hue:7000,sat:254,alert:'lselect'}}},
+    govee:{on:false,ips:[],states:{idle:{r:255,g:190,b:120,bri:40},landed:{r:255,g:210,b:160,bri:60},quantum:{r:70,g:110,b:255,bri:80},combat:{r:255,g:30,b:20,bri:80},
+      shields:{r:255,g:140,b:0,bri:90},hit:{r:255,g:0,b:0,bri:100,pulse:3},missile:{r:255,g:0,b:0,bri:100,pulse:6},eva:{r:0,g:200,b:180,bri:50},hazard:{r:255,g:140,b:0,bri:90,pulse:2}}}},
   dim:{from:'22:30',to:'07:00',level:45},
   record:{on:true,keep:5,hz:2},
   preflight:{on:true},
@@ -1013,6 +1015,7 @@ function lightFor(now){const s=S.ship,reg=S.game.regime,inShip=reg==='atmo'||reg
 function lights(now){const k=lightFor(now);if(k===lightKey)return;lightKey=k;if(replay)return;
   const W=CFG.lights.wled||{},H=CFG.lights.hue||{};
   for(const host of[].concat(W.host||[]))if(host&&W.presets?.[k]!=null)fetch(`http://${host}/win&PL=${encodeURIComponent(W.presets[k])}`,{mode:'no-cors'}).catch(()=>{});
+  const G=CFG.lights.govee;if(G?.on&&host&&G.states?.[k])host.postMessage({type:'govee',ips:G.ips||[],state:G.states[k]});
   if(H.bridge&&H.user&&H.states?.[k])fetch(`http://${H.bridge}/api/${encodeURIComponent(H.user)}/groups/${encodeURIComponent(H.group)}/action`,{method:'PUT',body:JSON.stringify(H.states[k])}).catch(()=>{});
 }
 /* recorder: snapshots in this browser profile's IndexedDB, newest sessions kept */
@@ -1525,9 +1528,10 @@ const host=window.chrome?.webview||null;   // set when running inside the Starbo
 let appState=null;
 const LINKTXT={'live':'Live','connecting':'Connecting','waiting for game':'Waiting for the game','no passphrase':'No passphrase found: turn on Game Telemetry in the game',
   'passphrase rejected':'The game refused the passphrase','telemetry off':'Telemetry is off in user.cfg','busy':'The game is busy','in menu':'In the menus','loading':'Loading','off':'Off'};
+let goveeShow=null;
 function saveSettings(){const o=parseJ(store.get('pd-settings'))||{};
   o.look={style:look.skin,colour:look.colour,size:look.size};o.alerts={...CFG.alerts};o.dim={...CFG.dim};o.record={...CFG.record};o.preflight={...CFG.preflight};
-  o.lights={wled:{host:CFG.lights.wled.host},hue:{bridge:CFG.lights.hue.bridge,user:CFG.lights.hue.user,group:CFG.lights.hue.group}};
+  o.lights={wled:{host:CFG.lights.wled.host},hue:{bridge:CFG.lights.hue.bridge,user:CFG.lights.hue.user,group:CFG.lights.hue.group},govee:{on:!!CFG.lights.govee?.on,ips:CFG.lights.govee?.ips||[]}};
   store.set('pd-settings',JSON.stringify(o));stMsg('Saved')}
 const stMsg=t=>{const e=$('st-msg');if(!e)return;e.textContent=t;clearTimeout(stMsg.t);stMsg.t=setTimeout(()=>e.textContent='',2500)};
 const SECTIONS=[['look','Look'],['screen','Screen and data'],['voice','Voice'],['alerts','Alerts'],['lights','Pit lighting'],['dim','Night dimming'],['more','Recorder and pre-flight'],['keys','Keys for taps'],['layout','Layout']];
@@ -1589,10 +1593,23 @@ function renderSetup(){
     B.innerHTML='<h4>WLED</h4>'+inp('s-wled','Controller address (more than one: separate with commas)',Array.isArray(L.wled.host)?L.wled.host.join(', '):L.wled.host,'192.168.1.60')
       +`<p>Each panel state calls a WLED preset: idle 1, landed 2, quantum 3, combat 4, shields low 5, hit 6, missile 7, EVA 8, hazard 9. Make those presets in WLED first.</p>`
       +'<h4>Philips Hue</h4>'+inp('s-hb','Bridge address',L.hue.bridge,'192.168.1.20')+inp('s-hu','User key',L.hue.user,'from the bridge, see below')+inp('s-hg','Room or group number',L.hue.group,'0 = all lights','number')
-      +'<p>To get a user key: press the bridge\'s link button, then within 30 seconds send <code>{"devicetype":"spacesimpit#panel"}</code> as a POST to <code>http://&lt;bridge&gt;/api</code> and copy the username it returns.</p>';
+      +'<p>To get a user key: press the bridge\'s link button, then within 30 seconds send <code>{"devicetype":"spacesimpit#panel"}</code> as a POST to <code>http://&lt;bridge&gt;/api</code> and copy the username it returns.</p>'
+      +'<h4>Govee</h4>'+(host?chk('s-gon',!!L.govee.on,'Use Govee lights (LAN Control, no cloud)')
+        +'<p>In the Govee Home app, open each light, tap the cog and switch on <b>LAN Control</b>. Lights without that switch can\'t be controlled locally. An AI Sync Box in video-sync mode leaves sync when the panel sets a colour.</p>'
+        +'<div class="two"><button id="s-gscan" type="button">Find Govee lights</button><button id="s-gtest" type="button">Test: hit</button></div><div id="s-glist"></div>'
+        :'<p>Govee lights work from the Starboard app on Windows, not in a browser.</p>');
     on('s-wled','change',e=>{const v=e.target.value.split(',').map(x=>x.trim()).filter(Boolean);L.wled.host=v.length>1?v:v[0]||'';saveSettings()});
     on('s-hb','change',e=>{L.hue.bridge=e.target.value.trim();saveSettings()});on('s-hu','change',e=>{L.hue.user=e.target.value.trim();saveSettings()});
-    on('s-hg','change',e=>{L.hue.group=+e.target.value||0;saveSettings()})}
+    on('s-hg','change',e=>{L.hue.group=+e.target.value||0;saveSettings()});
+    L.govee??={on:false,ips:[],states:{}};
+    const gl=list=>{const el=$('s-glist');if(!el)return;const all=[...new Map([...(L.govee.ips||[]).map(ip=>[ip,{ip,sku:''}]),...list.map(x=>[x.ip,x])]).values()];
+      if(!all.length){el.innerHTML='<p>No Govee lights answered. Check LAN Control is on, and that the PC and lights are on the same network.</p>';return}
+      el.innerHTML='<p>Tick the lights the panel should drive (none ticked = all found).</p>'+all.map((x,i)=>chk('s-gl'+i,(L.govee.ips||[]).includes(x.ip),esc(`${x.sku||'Govee light'} at ${x.ip}`))).join('');
+      all.forEach((x,i)=>on('s-gl'+i,'change',e=>{const set=new Set(L.govee.ips||[]);e.target.checked?set.add(x.ip):set.delete(x.ip);L.govee.ips=[...set];saveSettings()}))};
+    on('s-gon','change',e=>{L.govee.on=e.target.checked;saveSettings()});
+    on('s-gscan','click',()=>{$('s-glist').innerHTML='<p>Looking…</p>';host.postMessage({type:'goveeScan'})});
+    on('s-gtest','click',()=>host.postMessage({type:'govee',ips:L.govee.ips||[],state:(L.govee.states||{}).hit||{r:255,g:0,b:0,bri:100,pulse:3}}));
+    goveeShow=gl;if(L.govee.ips?.length)gl([])}
   else if(stSec==='dim'){const D=CFG.dim;
     B.innerHTML=chk('s-don',!!D.from,'Dim the panel at night')+inp('s-dfrom','From',D.from||'22:30','','time')+inp('s-dto','Until',D.to||'07:00','','time')
       +`<label>Brightness <b id="s-dlv-n">${D.level}%</b><input id="s-dlv" type="range" min="5" max="100" step="5" value="${D.level}"></label>
@@ -1626,7 +1643,7 @@ function renderSetup(){
       <p>Layouts: ${LAY.sets.map(z=>esc(z.name)).join(', ')}.</p>`;
     on('s-edit','click',()=>{const u=new URL(location.href);u.searchParams.delete('setup');u.searchParams.set('edit','');location.href=u.href.replace('edit=','edit')})}
 }
-if(host){host.addEventListener('message',e=>{const m=e.data;if(m&&m.type==='app'){appState=m;if(setupMode&&(stSec==='screen'||stSec==='keys')&&!document.querySelector('.kbtn.wait')&&!document.activeElement?.closest('#st-body input'))renderSetup()}});host.postMessage({type:'getApp'})}
+if(host){host.addEventListener('message',e=>{const m=e.data;if(m&&m.type==='goveeFound'){goveeShow?.(m.list||[]);return}if(m&&m.type==='app'){appState=m;if(setupMode&&(stSec==='screen'||stSec==='keys')&&!document.querySelector('.kbtn.wait')&&!document.activeElement?.closest('#st-body input'))renderSetup()}});host.postMessage({type:'getApp'})}
 addEventListener('storage',e=>{if(e.key==='pd-settings'&&!setupMode&&!edit)location.reload()});
 /* ---------- render ---------- */
 const LINKMSG={'waiting for game':['Waiting for game','amb'],'no passphrase':['No telemetry passphrase','red'],'passphrase rejected':['Passphrase refused','red'],
