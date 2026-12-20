@@ -1,6 +1,8 @@
 Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
+Var VCDIR
 
 !define APP "Starboard"
 !define VER "1.4.6"
@@ -60,6 +62,13 @@ VIAddVersionKey "LegalCopyright" "MIT licence. Unofficial fan project, not made 
 !define MUI_LICENSEPAGE_BUTTON "I understand >"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipCopilotPage
 !insertmacro MUI_PAGE_LICENSE "${SRC}/COPILOT-ABOUT.txt"
+!define MUI_PAGE_HEADER_TEXT "Voice Copilot: where to install it"
+!define MUI_PAGE_HEADER_SUBTEXT "It installs as its own app, so it gets its own folder."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Pick a folder for SC Voice Copilot. Any folder you can write to works, such as one on another drive. Program Files needs admin rights, so avoid it."
+!define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Voice Copilot folder"
+!define MUI_DIRECTORYPAGE_VARIABLE $VCDIR
+!define MUI_PAGE_CUSTOMFUNCTION_PRE CopilotDirPre
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -259,7 +268,8 @@ Section /o "Voice Copilot (optional)" SecVC
   SetOutPath "$PLUGINSDIR"
   File "${SRC}/SC-Voice-Copilot-Setup.exe"
   DetailPrint "Installing SC Voice Copilot..."
-  ExecWait '"$PLUGINSDIR\SC-Voice-Copilot-Setup.exe" /S' $0
+  DetailPrint "Folder: $VCDIR"
+  ExecWait '"$PLUGINSDIR\SC-Voice-Copilot-Setup.exe" /S /D=$VCDIR' $0
   Delete "$PLUGINSDIR\SC-Voice-Copilot-Setup.exe"
   ${If} $0 == 0
     DetailPrint "SC Voice Copilot installed. It is in the Start menu, with the AI box (Linux) files beside it."
@@ -277,6 +287,19 @@ SectionEnd
 Function SkipCopilotPage
   ${IfNot} ${SectionIsSelected} ${SecVC}
     Abort
+  ${EndIf}
+FunctionEnd
+
+Function CopilotDirPre
+  ${IfNot} ${SectionIsSelected} ${SecVC}
+    Abort
+  ${EndIf}
+  ${If} $VCDIR == ""
+    ReadRegStr $VCDIR HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SCVoiceCopilot" "InstallLocation"
+  ${EndIf}
+  ${If} $VCDIR == ""
+    ${GetParent} "$INSTDIR" $0
+    StrCpy $VCDIR "$0\SC Voice Copilot"
   ${EndIf}
 FunctionEnd
 

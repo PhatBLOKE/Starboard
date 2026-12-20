@@ -9,6 +9,7 @@
 
 ## Fixes
 - The session summary closes when you tap or click it. On the demo feed it closes by itself after 8 seconds.
+- The installer now asks where to put the Voice Copilot when you tick it (defaults to beside Starboard, or its current folder if already installed), instead of always using your user folder.
 
 ## Earlier fixes (1.4.3, 1.4.4)
 - Settings and layout messages from the page are handled after the page event returns, to avoid a stall when Settings opens.
