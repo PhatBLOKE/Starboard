@@ -1031,7 +1031,7 @@ $('sum').addEventListener('click',()=>$('sum').hidden=true);
 function lightFor(now){const s=S.ship,reg=S.game.regime,inShip=reg==='atmo'||reg==='space',sh=s.shields||{};
   if(inShip&&/^major/.test(s.ann?.misl||''))return'missile';
   if(inShip&&now-lastHitT<1200)return'hit';
-  if(inShip&&['f','a','l','r'].some(k=>(sh[k]??1)<.15))return'shields';
+  if(inShip&&!navQuiet(now)&&['f','a','l','r'].some(k=>(sh[k]??1)<.15))return'shields';
   if(reg==='eva')return S.env.radiation>=.3||(o2est!=null&&o2est<120)?'hazard':'eva';
   if(reg==='onfoot')return S.env.radiation>=.3||S.env.breathable===false?'hazard':'idle';
   if(S.qt.state==='aligning'||S.qt.state==='traveling')return'quantum';
@@ -1104,7 +1104,7 @@ function sense(){
   const sh=s.shields||{},F4=['f','a','l','r'],minK=F4.reduce((a,k)=>(sh[k]??1)<(sh[a]??1)?k:a,'f'),minF=sh[minK]??1;
   const hitNow=/^major/.test(s.ann?.hit||'')||F4.some(k=>(sh[k]??1)<(P.ship.shields?.[k]??1)-.02)||s.hull<P.ship.hull-.005;
   if(inShip&&hitNow){if(now-lastHitT>1500)sess.hits++;lastHitT=now}
-  if(inShip&&edge('shields',minF<.15,minF>.4))say('shields','shields',{face:FN[minK]});
+  if(inShip&&edge('shields',minF<.15&&!navQuiet(now),minF>.4))say('shields','shields',{face:FN[minK]});
   if(inShip&&edge('hull50',s.hull<.5,s.hull>.6))say('hull','hull50');
   if(inShip&&edge('hull25',s.hull<.25,s.hull>.35))say('hull','hull25',null,4000);
   const misl=/^major/.test(s.ann?.misl||'');if(edge('misl',misl,!misl))say('missile','missile',null,5000);
@@ -1377,13 +1377,19 @@ function upGauges(){
 
 /* ---------- alerts: master warning or caution banner, screen edge, flashing panels ---------- */
 const ANNT={pwr:'Power fault',wpn:'Weapons fault',thr:'Thruster fault',shld:'Shields',cool:'Coolers',qdrv:'Quantum drive',radr:'Radar',prox:'Proximity',hit:'Taking hits',misl:'Missile'};
-let alertKeys=new Set(),alertNewUntil=0;
+let alertKeys=new Set(),alertNewUntil=0,modeWas='',modeAt=0;
+/* NAV mode and quantum turn shields (and some power) off on purpose: no shield or power alarms then, nor for 8 s after a mode switch */
+function navQuiet(now){const s=S.ship,m=String(s.mode||'').toUpperCase(),q=S.qt.state;
+  if(m!==modeWas){modeWas=m;modeAt=now}
+  return(m&&m!=='SCM')||q==='aligning'||q==='traveling'||q==='spooling'||now-modeAt<8000}
+const NAVQ=new Set(['shld','pwr','wpn']),isShG=k=>/^(shields|sh[FALR])$/.test(k);
 function upAlerts(now){
   const A=[],reg=S.game.regime,inShip=reg==='atmo'||reg==='space';
   const quiet=edit||S.game.state==='menu'||S.game.state==='loading'||document.body.classList.contains('stale')||CFG.alerts.on===false;
   if(!quiet){
-    if(inShip)for(const k in ANNT){const v=S.ship.ann?.[k];if(v&&v.startsWith('major'))A.push({k:'a'+k,lv:2,t:ANNT[k]});else if(v&&v.startsWith('minor'))A.push({k:'a'+k,lv:1,t:ANNT[k]})}
-    for(const g of GA)if(g.lv>0)A.push({k:'g'+g.w.src,lv:g.lv,t:`${g.w.label||g.f.l} ${g.txt}${!g.f.u?'':g.f.u==='%'?'%':g.f.u.length<4?' '+g.f.u:''}`});
+    const nq=inShip&&navQuiet(now);
+    if(inShip)for(const k in ANNT){if(nq&&NAVQ.has(k))continue;const v=S.ship.ann?.[k];if(v&&v.startsWith('major'))A.push({k:'a'+k,lv:2,t:ANNT[k]});else if(v&&v.startsWith('minor'))A.push({k:'a'+k,lv:1,t:ANNT[k]})}
+    for(const g of GA)if(g.lv>0&&!(nq&&isShG(g.w.src)))A.push({k:'g'+g.w.src,lv:g.lv,t:`${g.w.label||g.f.l} ${g.txt}${!g.f.u?'':g.f.u==='%'?'%':g.f.u.length<4?' '+g.f.u:''}`});
     if(!inShip){if(o2est!=null&&o2est<300)A.push({k:'go2time',lv:o2est<120?2:1,t:`Oxygen ${mmss(o2est)} left`});
       const r=S.env.radiation;if(r!=null&&r>=.3)A.push({k:'grad',lv:r>=.7?2:1,t:`Radiation ${r.toFixed(2)}`})}
   }
