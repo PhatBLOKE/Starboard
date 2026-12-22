@@ -54,6 +54,7 @@ static class Program
         if (web == null) { Console.Error.WriteLine("index.html not found: keep the 'web' folder next to starboard."); return 1; }
 
         string? lastFrame = null;
+        var house = new HouseData();
         LanServer? lan = null;
         var link = new GameLink(() => S.Passphrase);
         link.Frame += j => { lastFrame = j; lan?.Broadcast(j); };
@@ -67,6 +68,7 @@ static class Program
         {
             string type = m.TryGetProperty("type", out var t) ? t.GetString() ?? "" : "";
             string id = m.TryGetProperty(type == "key" ? "id" : "action", out var x) ? x.GetString() ?? "" : "";
+            if (type == "house") { if (house.Take(m) is { } json) lan?.Broadcast(json); return null; }
             if (type is not ("action" or "key")) return null;
             if (!S.Actions) return new { type = "result", action = id, status = "disabled" };
             if (type == "action") return new { type = "result", action = id, status = await link.Trigger(id) };
@@ -77,7 +79,7 @@ static class Program
         try
         {
             lan = new LanServer(web, S.Pin, Act,
-                () => new[] { JsonSerializer.Serialize(new { type = "status", status = link.Status }) }.Concat(lastFrame != null ? [lastFrame] : Array.Empty<string>()), S.Port);
+                () => new[] { JsonSerializer.Serialize(new { type = "status", status = link.Status }) }.Concat(lastFrame != null ? [lastFrame] : Array.Empty<string>()).Concat(house.Latest is { } h ? [h] : Array.Empty<string>()), S.Port);
         }
         catch (Exception e) { Console.Error.WriteLine($"Can't open port {S.Port}: {e.Message}"); return 1; }
 

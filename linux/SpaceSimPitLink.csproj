@@ -17,6 +17,7 @@
   <ItemGroup>
     <Compile Include="../app/GameLink.cs" Link="GameLink.cs" />
     <Compile Include="../app/LanServer.cs" Link="LanServer.cs" />
+    <Compile Include="../app/HouseData.cs" Link="HouseData.cs" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
     <PackageReference Include="Google.Protobuf" Version="3.37.1" />
     <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="All" />

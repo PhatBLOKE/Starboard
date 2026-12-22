@@ -28,6 +28,7 @@
   Bridge -> page   {"type":"state","data":{...partial state, deep-merged into S below...}}
                    {"type":"status","status":"waiting for game"|"connected"|"live"|"incompatible build"}
                    {"type":"dim","level":45}   (5..100, or null to go back to the clock; e.g. from an A7 key)
+                   {"type":"house","items":[{"name":"Living room","value":"21.4 °C","on":true}]}   (from Home Assistant; on is optional)
   Page -> bridge   {"type":"action","action":"<name>"}   {"type":"rig","cmd":"haptics_mute"}
 
   Settings for voice, lights, dimming, recording and the default look live in config.js (copy config.example.js).
@@ -191,6 +192,9 @@ body.blink .flash{opacity:.35}
 #pflist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem 2rem;flex:1;align-content:space-evenly}
 .ck{display:grid;grid-template-columns:2.4rem minmax(0,1fr) auto;gap:1rem;align-items:center;font-size:calc(1.5rem*var(--t));color:var(--dim)}
 .ck i{width:2.1rem;height:2.1rem;border:2px solid var(--line2);border-radius:calc(var(--rad)/3);display:grid;place-items:center}
+#house{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;justify-content:space-evenly}
+.hs{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;align-items:baseline;font-size:calc(1.5rem*var(--t));border-bottom:1px solid var(--faint);color:var(--dim)}
+.hs span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hs b{color:var(--cy2)}.hs.on b{color:var(--amb)}
 .ck small{font-size:.7em;letter-spacing:var(--ls);text-transform:var(--tt)}
 .ck.ok{color:var(--cy2)}.ck.ok i{background:var(--cy);border-color:var(--cy)}
 .ck.ok i::after{content:"";width:.55rem;height:1rem;border:solid var(--bg);border-width:0 .25rem .25rem 0;transform:translateY(-.1rem) rotate(45deg)}
@@ -486,6 +490,7 @@ body.edit #pick,body.edit #alert,body.edit #edge{display:none!important}
     <div class="p" data-w="pfinfo"><h2>Pre-flight</h2><div class="pfname" id="pfship">Your ship</div><div class="sub" id="pfloc"></div>
       <div class="lbl" style="margin-top:2rem">Required checks</div><div class="num" id="pfcount">0/0</div><div class="pfready" id="pfready">Checking systems</div></div>
     <div class="p" data-w="pflist"><h2>Checklist <b>ticks itself from the game</b></h2><div id="pflist"></div></div>
+    <div class="p" data-w="house"><h2>House <b id="housest"></b></h2><div id="house"></div></div>
     <div id="ifcs" data-w="ifcs"></div>
     <div id="ann" data-w="ann"></div>
     <div id="strip" data-w="strip"><span class="lbl">Contract</span><div id="cobj">No contract tracked</div><div id="cmeta"><span class="num" id="cdone"></span><span class="num" id="cleft"></span></div></div>
@@ -802,12 +807,15 @@ if(!replay&&!bridge&&!q.has('demo')&&/^https?:$/.test(location.protocol)&&/^(loc
 const appHost=window.chrome?.webview||null,appFeed=!replay&&!bridge&&q.has('app')&&!!appHost;
 const demo=!bridge&&!replay&&!appFeed;
 let ws=null,retry=1000,lastMsg=0,bstat='';
+// house readings from Home Assistant: kept apart from S, so they are never in a recording
+const HOUSE={items:demo?[{name:'Living room',value:'21.4 °C'},{name:'Front door',value:'Closed',on:false},{name:'Pit lights',value:'On',on:true},{name:'Washing machine',value:'18 min left',on:true}]:[],at:0};
 function onFeed(m){
   if(m&&m.type==='state'&&m.data&&typeof m.data==='object'){merge(S,m.data);lastMsg=performance.now()}
   else if(m&&m.type==='status')bstat=String(m.status||'');
   else if(m&&m.type==='dim')bridgeDim=m.level==null?null:clamp(+m.level||100,5,100);
   else if(m&&m.type==='result')actResult(m);
   else if(m&&m.type==='shared')applyShared(m);
+  else if(m&&m.type==='house'&&Array.isArray(m.items)){HOUSE.items=m.items;HOUSE.at=performance.now()}
 }
 function connect(){
   if(appFeed){ws={readyState:1,send:t=>appHost.postMessage(JSON.parse(t))};appHost.addEventListener('message',e=>onFeed(e.data));appHost.postMessage({type:'feedHello'});return}
@@ -1140,7 +1148,7 @@ function sense(){
 const GC=30,GR=24,VIEWS=['flight','foot','eva','pre'];
 const PARTS={speed:'Speed dial',hdg:'Heading tape',shields:'Shields and hull',weapons:'Weapons',power:'Power',fuel:'Fuel and boost',qt:'Quantum drive',
   ifcs:'Flight-assist tiles',ann:'Warning lamps',strip:'Contract strip',perf:'Stream health',vitals:'Vitals',loc:'Location',env:'Environment',
-  cpanel:'Contract details',wallet:'Wallet',yship:'Your ship',pfinfo:'Pre-flight status',pflist:'Pre-flight checklist'};
+  cpanel:'Contract details',wallet:'Wallet',yship:'Your ship',pfinfo:'Pre-flight status',pflist:'Pre-flight checklist',house:'House (Home Assistant)'};
 const STYLES={arc:'Sweep arc',tacho:'Needle tacho',needle:'Half needle',ring:'Segmented ring',twin:'Twin half-moon (two values)',tape:'Rolling tape',compass:'Shield compass',
   bar:'Solid bar',led:'LED blocks',chev:'Chevrons',slim:'Big number, thin line',pips:'Power pips',thermo:'Thermometer',number:'Big number'};
 const COLMAP={cyan:'#5fd8ff',amber:'#ffb000',green:'#5dff8a',red:'#ff5a4e',violet:'#b69cff',white:'#e8eef2',orange:'#ff8a3d',yellow:'#ffd23f',blue:'#6ea8ff'};
@@ -1709,6 +1717,10 @@ function render(){
   const ch=K.title?`<b>${esc(K.title)}</b> · ${esc(K.objective||'')}`:'No contract tracked';
   if($('cobj').dataset.h!==ch){$('cobj').dataset.h=ch;$('cobj').innerHTML=ch}
   tx('cdone',K.total?`${K.done|0}/${K.total}`:'');tx('cleft',left!=null?mmss(left)+' left':'');$('cleft').classList.toggle('amb-t',left!=null&&left<600);
+  // house readings: marked when Home Assistant has gone quiet (it repeats itself every minute)
+  {const old=!demo&&(!HOUSE.at||now-HOUSE.at>150000);tx('housest',!old?'':HOUSE.at?'Not updating':'');
+    const hh=old&&!HOUSE.at?`<div class="sub">${replay?'Not part of recordings':'Nothing from Home Assistant yet'}</div>`:HOUSE.items.map(x=>`<div class="hs${x.on===true?' on':''}"><span>${esc(x.name??'')}</span><b>${esc(x.value??'')}</b></div>`).join('');
+    if($('house').dataset.h!==hh){$('house').dataset.h=hh;$('house').innerHTML=hh}}
   // stream health
   const d=S.debug;
   const perf=[['FPS',d.fps,d.fps<45],['Frame',d.frameMs!=null?d.frameMs.toFixed(1)+' ms':null,d.frameMs>22],['GPU',d.gpuMs!=null?d.gpuMs.toFixed(1)+' ms':null,d.gpuMs>20],

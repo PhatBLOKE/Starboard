@@ -106,6 +106,7 @@ sealed class TrayApp : ApplicationContext
     LanServer? lan;
     string lanError = "";
     string? lastFrame;
+    readonly HouseData house = new();
     readonly SynchronizationContext ui;
 
     public TrayApp(string cmd)
@@ -293,7 +294,7 @@ sealed class TrayApp : ApplicationContext
             S.Save();
         }
         if (type is "getApp" or "setApp") from.Post(AppState());
-        if (type == "feedHello") { from.Post(new { type = "status", status = link?.Status ?? "off" }); if (lastFrame != null) from.PostJson(lastFrame); }
+        if (type == "feedHello") { from.Post(new { type = "status", status = link?.Status ?? "off" }); if (lastFrame != null) from.PostJson(lastFrame); if (house.Latest is { } hs) from.PostJson(hs); }
         if (type == "goveeScan") { _ = GoveeLan.Scan().ContinueWith(t => ui.Post(_ => from.Post(new { type = "goveeFound", list = t.IsCompletedSuccessfully ? t.Result.Select(l => new { ip = l.Ip, sku = l.Sku }).ToArray() : Array.Empty<object>() }), null)); return; }
         if (type == "govee" && m.TryGetProperty("state", out var gst))
         {
@@ -325,6 +326,14 @@ sealed class TrayApp : ApplicationContext
         return null;
     }
 
+    // what tablets send: presses, plus house readings from Home Assistant, which go to every panel
+    async Task<object?> FromLan(JsonElement m)
+    {
+        if (!(m.ValueKind == JsonValueKind.Object && m.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "house")) return await Act(m);
+        if (house.Take(m) is { } json) { lan?.Broadcast(json); ui.Post(_ => { if (S.Feed == "game") panel?.PostJson(json); }, null); }
+        return null;
+    }
+
     // the game link runs while the panel shows live game data or the tablet server is on
     void UpdateLink()
     {
@@ -346,8 +355,8 @@ sealed class TrayApp : ApplicationContext
             try
             {
                 lanError = "";
-                lan = new LanServer(Program.WebDir(), S.LanPin, async m => await Act(m),
-                    () => new[] { JsonSerializer.Serialize(new { type = "status", status = link?.Status ?? "off" }) }.Concat(lastFrame != null ? [lastFrame] : Array.Empty<string>()));
+                lan = new LanServer(Program.WebDir(), S.LanPin, FromLan,
+                    () => new[] { JsonSerializer.Serialize(new { type = "status", status = link?.Status ?? "off" }) }.Concat(lastFrame != null ? [lastFrame] : Array.Empty<string>()).Concat(house.Latest is { } h ? [h] : Array.Empty<string>()));
             }
             catch (Exception e) { lanError = e is System.Net.Sockets.SocketException ? $"Port {LanServer.Port} is in use by something else" : e.Message; lan = null; }
         }

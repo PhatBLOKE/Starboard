@@ -23,6 +23,7 @@ Starboard shows your ship, your body and your surroundings on a second screen be
 - **Game link**: the app connects to the game's local telemetry service (127.0.0.1:2942). It finds the passphrase in your game profile by itself, or you can type it in Setup, where it's stored encrypted.
 - **Buttons send real game actions** through the game's own action list: lights, gear, doors, flight assists, gimbals, staggered fire, power, master mode and quantum. Each press sends one action. The display updating never presses anything.
 - **Tablet or phone**: turn it on in Setup and open the address it shows (for example `http://192.168.1.20:8790/`) on any tablet or phone on your Wi-Fi. Then enter the 6-digit code. You get the same panel with a big button row, and you can **tap the gauges themselves**: a shield face, a power column, a flight-assist tile, gimbals, gear or doors.
+- **House panel**: readings from Home Assistant (room temperature, a door, the washing machine) beside your ship's. Add **House (Home Assistant)** in the layout editor. Home Assistant sends them over the tablet connection with the same 6-digit code, and they're only ever shown, never used to press anything.
 - **Keys for taps**: the game has no action for shield faces or power balance. For those, a tap presses *your own* key binding (set it in Setup > Keys for taps), once, and only while Star Citizen is the window in front.
 
 **Make it yours**
